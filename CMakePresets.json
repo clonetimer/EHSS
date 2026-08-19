@@ -1,0 +1,24 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {"major": 3, "minor": 16, "patch": 0},
+  "configurePresets": [
+    {
+      "name": "release",
+      "displayName": "Portable Release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "EHSS_BUILD_TESTS": "ON",
+        "EHSS_BUILD_BENCHMARK": "ON",
+        "EHSS_BUILD_SHARED": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {"name": "release", "configurePreset": "release"}
+  ],
+  "testPresets": [
+    {"name": "release", "configurePreset": "release", "output": {"outputOnFailure": true}}
+  ]
+}

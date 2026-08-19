@@ -1,0 +1,26 @@
+{
+  "ResNet1D": {
+    "accuracy": 0.8083,
+    "macro_f1": 0.7657,
+    "val_best_macro_f1": 0.769,
+    "train_sec": 167.9
+  },
+  "CNN1D": {
+    "accuracy": 0.7361,
+    "macro_f1": 0.699,
+    "val_best_macro_f1": 0.7567,
+    "train_sec": 64.5
+  },
+  "Transformer": {
+    "accuracy": 0.7917,
+    "macro_f1": 0.7548,
+    "val_best_macro_f1": 0.7329,
+    "train_sec": 763.2
+  },
+  "PatchTST": {
+    "accuracy": 0.6833,
+    "macro_f1": 0.6396,
+    "val_best_macro_f1": 0.6583,
+    "train_sec": 19.0
+  }
+}

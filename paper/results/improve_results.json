@@ -1,0 +1,709 @@
+{
+  "single_stage": {
+    "single_stage_rf": {
+      "accuracy": 0.9112676056338028,
+      "macro_f1": 0.9163460578756846,
+      "report": {
+        "normal": {
+          "precision": 1.0,
+          "recall": 0.7868852459016393,
+          "f1-score": 0.8807339449541285,
+          "support": 915.0
+        },
+        "valve_internal_leakage": {
+          "precision": 0.8184663536776213,
+          "recall": 0.8940170940170941,
+          "f1-score": 0.8545751633986928,
+          "support": 585.0
+        },
+        "valve_coil_resistance": {
+          "precision": 0.9893617021276596,
+          "recall": 0.9538461538461539,
+          "f1-score": 0.9712793733681462,
+          "support": 585.0
+        },
+        "valve_spool_friction": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "valve_asymmetry": {
+          "precision": 1.0,
+          "recall": 0.958974358974359,
+          "f1-score": 0.9790575916230366,
+          "support": 585.0
+        },
+        "cylinder_internal_leakage": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "cylinder_external_leakage": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "cylinder_friction": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "supply_pipe_blockage": {
+          "precision": 0.5075075075075075,
+          "recall": 0.5777777777777777,
+          "f1-score": 0.5403677058353318,
+          "support": 585.0
+        },
+        "filter_blockage": {
+          "precision": 0.5578034682080925,
+          "recall": 0.6598290598290598,
+          "f1-score": 0.6045418950665623,
+          "support": 585.0
+        },
+        "pump_vol_efficiency": {
+          "precision": 1.0,
+          "recall": 0.9982905982905983,
+          "f1-score": 0.9991445680068435,
+          "support": 585.0
+        },
+        "pump_leakage": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "pump_speed_loss": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "pump_regulator_drift": {
+          "precision": 1.0,
+          "recall": 0.9982905982905983,
+          "f1-score": 0.9991445680068435,
+          "support": 585.0
+        },
+        "accuracy": 0.9112676056338028,
+        "macro avg": {
+          "precision": 0.9195099308229201,
+          "recall": 0.9162793490662342,
+          "f1-score": 0.9163460578756846,
+          "support": 8520.0
+        },
+        "weighted avg": {
+          "precision": 0.9226275039248492,
+          "recall": 0.9112676056338028,
+          "f1-score": 0.9149667154737933,
+          "support": 8520.0
+        }
+      }
+    },
+    "single_stage_hgb": {
+      "accuracy": 0.8862676056338028,
+      "macro_f1": 0.8921299630140298,
+      "report": {
+        "normal": {
+          "precision": 0.9958677685950413,
+          "recall": 0.7901639344262295,
+          "f1-score": 0.8811700182815356,
+          "support": 915.0
+        },
+        "valve_internal_leakage": {
+          "precision": 0.7405582922824302,
+          "recall": 0.770940170940171,
+          "f1-score": 0.7554438860971524,
+          "support": 585.0
+        },
+        "valve_coil_resistance": {
+          "precision": 0.9842381786339754,
+          "recall": 0.9606837606837607,
+          "f1-score": 0.972318339100346,
+          "support": 585.0
+        },
+        "valve_spool_friction": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "valve_asymmetry": {
+          "precision": 0.9982174688057041,
+          "recall": 0.9572649572649573,
+          "f1-score": 0.9773123909249564,
+          "support": 585.0
+        },
+        "cylinder_internal_leakage": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "cylinder_external_leakage": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "cylinder_friction": {
+          "precision": 1.0,
+          "recall": 0.9982905982905983,
+          "f1-score": 0.9991445680068435,
+          "support": 585.0
+        },
+        "supply_pipe_blockage": {
+          "precision": 0.39215686274509803,
+          "recall": 0.4444444444444444,
+          "f1-score": 0.4166666666666667,
+          "support": 585.0
+        },
+        "filter_blockage": {
+          "precision": 0.45021037868162694,
+          "recall": 0.5487179487179488,
+          "f1-score": 0.4946070878274268,
+          "support": 585.0
+        },
+        "pump_vol_efficiency": {
+          "precision": 0.9982876712328768,
+          "recall": 0.9965811965811966,
+          "f1-score": 0.9974337040205303,
+          "support": 585.0
+        },
+        "pump_leakage": {
+          "precision": 1.0,
+          "recall": 0.9948717948717949,
+          "f1-score": 0.9974293059125964,
+          "support": 585.0
+        },
+        "pump_speed_loss": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "pump_regulator_drift": {
+          "precision": 0.9965928449744463,
+          "recall": 1.0,
+          "f1-score": 0.9982935153583617,
+          "support": 585.0
+        },
+        "accuracy": 0.8862676056338028,
+        "macro avg": {
+          "precision": 0.8968663904250855,
+          "recall": 0.8901399147300787,
+          "f1-score": 0.8921299630140298,
+          "support": 8520.0
+        },
+        "weighted avg": {
+          "precision": 0.9007009508471613,
+          "recall": 0.8862676056338028,
+          "f1-score": 0.891705458112419,
+          "support": 8520.0
+        }
+      }
+    }
+  },
+  "cascade": {
+    "rf_recall": {
+      "accuracy": 0.8725352112676056,
+      "macro_f1": 0.8815907695886702,
+      "report": {
+        "normal": {
+          "precision": 0.6757493188010899,
+          "recall": 0.8131147540983606,
+          "f1-score": 0.7380952380952381,
+          "support": 915.0
+        },
+        "valve_internal_leakage": {
+          "precision": 0.7873462214411248,
+          "recall": 0.7658119658119659,
+          "f1-score": 0.7764298093587522,
+          "support": 585.0
+        },
+        "valve_coil_resistance": {
+          "precision": 0.9900793650793651,
+          "recall": 0.852991452991453,
+          "f1-score": 0.9164370982552801,
+          "support": 585.0
+        },
+        "valve_spool_friction": {
+          "precision": 1.0,
+          "recall": 0.9692307692307692,
+          "f1-score": 0.984375,
+          "support": 585.0
+        },
+        "valve_asymmetry": {
+          "precision": 0.9872727272727273,
+          "recall": 0.9282051282051282,
+          "f1-score": 0.9568281938325991,
+          "support": 585.0
+        },
+        "cylinder_internal_leakage": {
+          "precision": 1.0,
+          "recall": 0.9794871794871794,
+          "f1-score": 0.9896373056994818,
+          "support": 585.0
+        },
+        "cylinder_external_leakage": {
+          "precision": 1.0,
+          "recall": 0.9863247863247864,
+          "f1-score": 0.9931153184165232,
+          "support": 585.0
+        },
+        "cylinder_friction": {
+          "precision": 1.0,
+          "recall": 0.9982905982905983,
+          "f1-score": 0.9991445680068435,
+          "support": 585.0
+        },
+        "supply_pipe_blockage": {
+          "precision": 0.4928684627575277,
+          "recall": 0.5316239316239316,
+          "f1-score": 0.5115131578947368,
+          "support": 585.0
+        },
+        "filter_blockage": {
+          "precision": 0.5345699831365935,
+          "recall": 0.5418803418803418,
+          "f1-score": 0.5382003395585738,
+          "support": 585.0
+        },
+        "pump_vol_efficiency": {
+          "precision": 1.0,
+          "recall": 0.9777777777777777,
+          "f1-score": 0.9887640449438202,
+          "support": 585.0
+        },
+        "pump_leakage": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "pump_speed_loss": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "pump_regulator_drift": {
+          "precision": 1.0,
+          "recall": 0.9042735042735043,
+          "f1-score": 0.9497307001795332,
+          "support": 585.0
+        },
+        "accuracy": 0.8725352112676056,
+        "macro avg": {
+          "precision": 0.890563291320602,
+          "recall": 0.874929442142557,
+          "f1-score": 0.8815907695886702,
+          "support": 8520.0
+        },
+        "weighted avg": {
+          "precision": 0.8822430318216069,
+          "recall": 0.8725352112676056,
+          "f1-score": 0.8760328440730795,
+          "support": 8520.0
+        }
+      }
+    },
+    "rf_precision": {
+      "accuracy": 0.8386150234741784,
+      "macro_f1": 0.8539432503899445,
+      "report": {
+        "normal": {
+          "precision": 0.5097250167672703,
+          "recall": 0.8306010928961749,
+          "f1-score": 0.6317539484621779,
+          "support": 915.0
+        },
+        "valve_internal_leakage": {
+          "precision": 0.7992047713717694,
+          "recall": 0.6871794871794872,
+          "f1-score": 0.7389705882352942,
+          "support": 585.0
+        },
+        "valve_coil_resistance": {
+          "precision": 0.9888641425389755,
+          "recall": 0.7589743589743589,
+          "f1-score": 0.8588007736943907,
+          "support": 585.0
+        },
+        "valve_spool_friction": {
+          "precision": 1.0,
+          "recall": 0.9555555555555556,
+          "f1-score": 0.9772727272727273,
+          "support": 585.0
+        },
+        "valve_asymmetry": {
+          "precision": 0.9866666666666667,
+          "recall": 0.8854700854700854,
+          "f1-score": 0.9333333333333333,
+          "support": 585.0
+        },
+        "cylinder_internal_leakage": {
+          "precision": 1.0,
+          "recall": 0.9487179487179487,
+          "f1-score": 0.9736842105263158,
+          "support": 585.0
+        },
+        "cylinder_external_leakage": {
+          "precision": 1.0,
+          "recall": 0.9829059829059829,
+          "f1-score": 0.9913793103448276,
+          "support": 585.0
+        },
+        "cylinder_friction": {
+          "precision": 1.0,
+          "recall": 0.9982905982905983,
+          "f1-score": 0.9991445680068435,
+          "support": 585.0
+        },
+        "supply_pipe_blockage": {
+          "precision": 0.4910071942446043,
+          "recall": 0.4666666666666667,
+          "f1-score": 0.4785276073619632,
+          "support": 585.0
+        },
+        "filter_blockage": {
+          "precision": 0.5398886827458256,
+          "recall": 0.49743589743589745,
+          "f1-score": 0.5177935943060499,
+          "support": 585.0
+        },
+        "pump_vol_efficiency": {
+          "precision": 1.0,
+          "recall": 0.9316239316239316,
+          "f1-score": 0.9646017699115044,
+          "support": 585.0
+        },
+        "pump_leakage": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "pump_speed_loss": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "pump_regulator_drift": {
+          "precision": 1.0,
+          "recall": 0.8017094017094017,
+          "f1-score": 0.889943074003795,
+          "support": 585.0
+        },
+        "accuracy": 0.8386150234741784,
+        "macro avg": {
+          "precision": 0.8796683195953651,
+          "recall": 0.8389379291018636,
+          "f1-score": 0.8539432503899445,
+          "support": 8520.0
+        },
+        "weighted avg": {
+          "precision": 0.8653395296970938,
+          "recall": 0.8386150234741784,
+          "f1-score": 0.8453373267237282,
+          "support": 8520.0
+        }
+      }
+    },
+    "hgb_recall": {
+      "accuracy": 0.8505868544600939,
+      "macro_f1": 0.8595628793059732,
+      "report": {
+        "normal": {
+          "precision": 0.6757493188010899,
+          "recall": 0.8131147540983606,
+          "f1-score": 0.7380952380952381,
+          "support": 915.0
+        },
+        "valve_internal_leakage": {
+          "precision": 0.7207207207207207,
+          "recall": 0.6837606837606838,
+          "f1-score": 0.7017543859649122,
+          "support": 585.0
+        },
+        "valve_coil_resistance": {
+          "precision": 0.9801192842942346,
+          "recall": 0.8427350427350427,
+          "f1-score": 0.90625,
+          "support": 585.0
+        },
+        "valve_spool_friction": {
+          "precision": 1.0,
+          "recall": 0.9743589743589743,
+          "f1-score": 0.987012987012987,
+          "support": 585.0
+        },
+        "valve_asymmetry": {
+          "precision": 1.0,
+          "recall": 0.9299145299145299,
+          "f1-score": 0.9636846767050488,
+          "support": 585.0
+        },
+        "cylinder_internal_leakage": {
+          "precision": 1.0,
+          "recall": 0.9794871794871794,
+          "f1-score": 0.9896373056994818,
+          "support": 585.0
+        },
+        "cylinder_external_leakage": {
+          "precision": 1.0,
+          "recall": 0.9863247863247864,
+          "f1-score": 0.9931153184165232,
+          "support": 585.0
+        },
+        "cylinder_friction": {
+          "precision": 1.0,
+          "recall": 0.9982905982905983,
+          "f1-score": 0.9991445680068435,
+          "support": 585.0
+        },
+        "supply_pipe_blockage": {
+          "precision": 0.3736434108527132,
+          "recall": 0.41196581196581195,
+          "f1-score": 0.39186991869918697,
+          "support": 585.0
+        },
+        "filter_blockage": {
+          "precision": 0.43094841930116473,
+          "recall": 0.4427350427350427,
+          "f1-score": 0.43676222596964587,
+          "support": 585.0
+        },
+        "pump_vol_efficiency": {
+          "precision": 0.9929824561403509,
+          "recall": 0.9675213675213675,
+          "f1-score": 0.9800865800865801,
+          "support": 585.0
+        },
+        "pump_leakage": {
+          "precision": 0.9982788296041308,
+          "recall": 0.9914529914529915,
+          "f1-score": 0.9948542024013722,
+          "support": 585.0
+        },
+        "pump_speed_loss": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "pump_regulator_drift": {
+          "precision": 1.0,
+          "recall": 0.9076923076923077,
+          "f1-score": 0.9516129032258065,
+          "support": 585.0
+        },
+        "accuracy": 0.8505868544600939,
+        "macro avg": {
+          "precision": 0.8694601742653145,
+          "recall": 0.8520967193098341,
+          "f1-score": 0.8595628793059732,
+          "support": 8520.0
+        },
+        "weighted avg": {
+          "precision": 0.8619572890184607,
+          "recall": 0.8505868544600939,
+          "f1-score": 0.8548581467238673,
+          "support": 8520.0
+        }
+      }
+    },
+    "hgb_precision": {
+      "accuracy": 0.8181924882629108,
+      "macro_f1": 0.8323078002833328,
+      "report": {
+        "normal": {
+          "precision": 0.5097250167672703,
+          "recall": 0.8306010928961749,
+          "f1-score": 0.6317539484621779,
+          "support": 915.0
+        },
+        "valve_internal_leakage": {
+          "precision": 0.7306122448979592,
+          "recall": 0.611965811965812,
+          "f1-score": 0.666046511627907,
+          "support": 585.0
+        },
+        "valve_coil_resistance": {
+          "precision": 0.9821029082774049,
+          "recall": 0.7504273504273504,
+          "f1-score": 0.8507751937984496,
+          "support": 585.0
+        },
+        "valve_spool_friction": {
+          "precision": 1.0,
+          "recall": 0.9606837606837607,
+          "f1-score": 0.979947689625109,
+          "support": 585.0
+        },
+        "valve_asymmetry": {
+          "precision": 1.0,
+          "recall": 0.8871794871794871,
+          "f1-score": 0.9402173913043478,
+          "support": 585.0
+        },
+        "cylinder_internal_leakage": {
+          "precision": 1.0,
+          "recall": 0.9487179487179487,
+          "f1-score": 0.9736842105263158,
+          "support": 585.0
+        },
+        "cylinder_external_leakage": {
+          "precision": 1.0,
+          "recall": 0.9829059829059829,
+          "f1-score": 0.9913793103448276,
+          "support": 585.0
+        },
+        "cylinder_friction": {
+          "precision": 1.0,
+          "recall": 0.9982905982905983,
+          "f1-score": 0.9991445680068435,
+          "support": 585.0
+        },
+        "supply_pipe_blockage": {
+          "precision": 0.36915077989601386,
+          "recall": 0.3641025641025641,
+          "f1-score": 0.36660929432013767,
+          "support": 585.0
+        },
+        "filter_blockage": {
+          "precision": 0.4267161410018553,
+          "recall": 0.39316239316239315,
+          "f1-score": 0.4092526690391459,
+          "support": 585.0
+        },
+        "pump_vol_efficiency": {
+          "precision": 0.9926470588235294,
+          "recall": 0.9230769230769231,
+          "f1-score": 0.9565987599645704,
+          "support": 585.0
+        },
+        "pump_leakage": {
+          "precision": 0.9982788296041308,
+          "recall": 0.9914529914529915,
+          "f1-score": 0.9948542024013722,
+          "support": 585.0
+        },
+        "pump_speed_loss": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 585.0
+        },
+        "pump_regulator_drift": {
+          "precision": 1.0,
+          "recall": 0.8051282051282052,
+          "f1-score": 0.8920454545454546,
+          "support": 585.0
+        },
+        "accuracy": 0.8181924882629108,
+        "macro avg": {
+          "precision": 0.8578023556620116,
+          "recall": 0.8176925078564423,
+          "f1-score": 0.8323078002833328,
+          "support": 8520.0
+        },
+        "weighted avg": {
+          "precision": 0.8443204869020041,
+          "recall": 0.8181924882629108,
+          "f1-score": 0.8245398694029359,
+          "support": 8520.0
+        }
+      }
+    }
+  },
+  "weak_severity_breakdown": {
+    "valve_internal_leakage": {
+      "by_severity": {
+        "0.2": {
+          "support": 195,
+          "recall": 0.605,
+          "f1": 0.754
+        },
+        "0.5": {
+          "support": 195,
+          "recall": 0.826,
+          "f1": 0.904
+        },
+        "0.8": {
+          "support": 195,
+          "recall": 0.882,
+          "f1": 0.937
+        }
+      },
+      "misclassified_to": {
+        "valve_coil_resistance": 5,
+        "supply_pipe_blockage": 64,
+        "filter_blockage": 65
+      }
+    },
+    "supply_pipe_blockage": {
+      "by_severity": {
+        "0.2": {
+          "support": 195,
+          "recall": 0.344,
+          "f1": 0.511
+        },
+        "0.5": {
+          "support": 195,
+          "recall": 0.482,
+          "f1": 0.651
+        },
+        "0.8": {
+          "support": 195,
+          "recall": 0.508,
+          "f1": 0.673
+        }
+      },
+      "misclassified_to": {
+        "normal": 2,
+        "valve_internal_leakage": 84,
+        "valve_coil_resistance": 2,
+        "filter_blockage": 237
+      }
+    },
+    "filter_blockage": {
+      "by_severity": {
+        "0.2": {
+          "support": 195,
+          "recall": 0.518,
+          "f1": 0.682
+        },
+        "0.5": {
+          "support": 195,
+          "recall": 0.518,
+          "f1": 0.682
+        },
+        "0.8": {
+          "support": 195,
+          "recall": 0.61,
+          "f1": 0.758
+        }
+      },
+      "misclassified_to": {
+        "valve_internal_leakage": 31,
+        "supply_pipe_blockage": 233
+      }
+    },
+    "normal": {
+      "by_severity": {},
+      "misclassified_to": {
+        "valve_internal_leakage": 36,
+        "valve_coil_resistance": 1,
+        "valve_asymmetry": 1,
+        "supply_pipe_blockage": 82,
+        "filter_blockage": 72
+      }
+    }
+  },
+  "elapsed_sec": 853.5
+}

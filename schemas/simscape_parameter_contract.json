@@ -1,0 +1,61 @@
+{
+  "schema_version": "ehss-simscape-parameter-contract/1.1",
+  "model_version": "0.5.0",
+  "strict_profile": "simscape_compatible",
+  "diagnosis_profile": "diagnosis_extended",
+  "alignment_rule": "Formal C++/Simscape alignment must use the strict profile unless the MATLAB Simscape model is extended with matching components.",
+  "strict_extension_state": {
+    "actuator_external_leakage_a_m3_per_s_pa": 0.0,
+    "actuator_external_leakage_b_m3_per_s_pa": 0.0,
+    "entrained_air_fraction_ref": 0.0,
+    "supply_filter_enabled": false,
+    "supply_accumulator_enabled": false
+  },
+  "diagnosis_extensions": {
+    "actuator_external_leakage_a_m3_per_s_pa": 2e-13,
+    "actuator_external_leakage_b_m3_per_s_pa": 2e-13,
+    "entrained_air_fraction_ref": 0.0005,
+    "supply_filter_enabled": true,
+    "supply_accumulator_enabled": true,
+    "valve_manifold_control_volume_m3": 2e-05
+  },
+  "notes": [
+    "Entrained air is a homogeneous effective-bulk-modulus approximation, not a two-phase model.",
+    "The gas accumulator is a lumped polytropic component.",
+    "The supply filter is a lumped pressure-loss component; bypass is a regularized characteristic.",
+    "A 1% accumulator boundary layer regularizes empty/full unilateral constraints for the implicit solver."
+  ],
+  "matlab_baseline": "R2025b-contract-v17",
+  "cpp_version": "0.5.0",
+  "exact_parameter_parity": {
+    "valve_deadzone_current_a": 0.012,
+    "valve_natural_frequency_rad_s": 439.822971502571,
+    "valve_dc_gain_m_a": 0.0025,
+    "valve_max_spool_m": 0.0004,
+    "valve_area_gradient_m": 0.02,
+    "supply_pipe_diameter_m": 0.012,
+    "return_pipe_diameter_m": 0.012,
+    "a_pipe_diameter_m": 0.012,
+    "b_pipe_diameter_m": 0.012,
+    "actuator_area_m2": 0.003,
+    "actuator_mass_kg": 500.0,
+    "actuator_internal_leakage_m3_s_pa": 1e-12,
+    "actuator_coulomb_force_n": 2200.0,
+    "actuator_breakaway_force_n": 3500.0,
+    "actuator_viscous_n_s_m": 2500.0,
+    "relief_cracking_pressure_pa": 13000000.0,
+    "relief_maximum_area_m2": 2.5e-05,
+    "makeup_maximum_area_m2": 1e-05,
+    "supply_pressure_before_pa": 12100000.0,
+    "supply_pressure_after_pa": 9100000.0,
+    "position_controller_a_per_m": 22.0
+  },
+  "documented_structural_differences": {
+    "valve_node_control_volume_m3": 2e-05,
+    "return_manifold_makeup_branch": true,
+    "dae_solver": "custom backward-Euler/Newton index-1 solver",
+    "simscape_internal_solver_reproduced": false,
+    "diagnosis_only_nonideal_pump": true,
+    "diagnosis_only_detailed_directional_valve": true
+  }
+}

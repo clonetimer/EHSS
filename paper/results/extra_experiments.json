@@ -1,0 +1,92 @@
+{
+  "pca_K": 30,
+  "tau": 0.091549,
+  "lofo_novelty": {
+    "valve_internal_leakage": {
+      "n_test": 639,
+      "stage1_recall": 0.8294
+    },
+    "valve_coil_resistance": {
+      "n_test": 639,
+      "stage1_recall": 0.8106
+    },
+    "valve_spool_friction": {
+      "n_test": 639,
+      "stage1_recall": 0.8873
+    },
+    "valve_asymmetry": {
+      "n_test": 639,
+      "stage1_recall": 0.8951
+    },
+    "cylinder_internal_leakage": {
+      "n_test": 639,
+      "stage1_recall": 0.8826
+    },
+    "cylinder_external_leakage": {
+      "n_test": 639,
+      "stage1_recall": 0.9014
+    },
+    "cylinder_friction": {
+      "n_test": 639,
+      "stage1_recall": 0.9108
+    },
+    "supply_pipe_blockage": {
+      "n_test": 639,
+      "stage1_recall": 0.8263
+    },
+    "filter_blockage": {
+      "n_test": 639,
+      "stage1_recall": 0.8482
+    },
+    "pump_vol_efficiency": {
+      "n_test": 639,
+      "stage1_recall": 0.892
+    },
+    "pump_leakage": {
+      "n_test": 639,
+      "stage1_recall": 0.9155
+    },
+    "pump_speed_loss": {
+      "n_test": 639,
+      "stage1_recall": 0.9155
+    },
+    "pump_regulator_drift": {
+      "n_test": 639,
+      "stage1_recall": 0.856
+    }
+  },
+  "cross_condition_all_train": {
+    "motion": {
+      "acc14": 0.875,
+      "macro_f1": 0.8866,
+      "fault13_acc": 0.8821
+    },
+    "load_probe": {
+      "acc14": 0.8701,
+      "macro_f1": 0.8783,
+      "fault13_acc": 0.8789
+    },
+    "supply_probe": {
+      "acc14": 0.8694,
+      "macro_f1": 0.8783,
+      "fault13_acc": 0.8773
+    }
+  },
+  "cross_condition_motion_only": {
+    "motion": {
+      "acc14": 0.8627,
+      "macro_f1": 0.8732,
+      "fault13_acc": 0.8682
+    },
+    "load_probe": {
+      "acc14": 0.4856,
+      "macro_f1": 0.4459,
+      "fault13_acc": 0.4481
+    },
+    "supply_probe": {
+      "acc14": 0.4496,
+      "macro_f1": 0.4382,
+      "fault13_acc": 0.4071
+    }
+  }
+}

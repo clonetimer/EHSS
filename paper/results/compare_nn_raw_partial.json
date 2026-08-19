@@ -1,0 +1,17 @@
+{
+  "ResNet1D": {
+    "accuracy": 0.20833333333333334,
+    "macro_f1": 0.1196462536954958,
+    "train_sec": 2.9
+  },
+  "Transformer": {
+    "accuracy": 0.10833333333333334,
+    "macro_f1": 0.05936067019400353,
+    "train_sec": 5.1
+  },
+  "PatchTST": {
+    "accuracy": 0.125,
+    "macro_f1": 0.10620943962780696,
+    "train_sec": 0.3
+  }
+}

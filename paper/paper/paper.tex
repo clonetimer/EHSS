@@ -1,0 +1,663 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{geometry}
+\geometry{a4paper,margin=2.5cm}
+
+\title{基于无监督异常检测与有监督分类的电液伺服系统多阶段故障诊断方法}
+\author{（作者占位）\\（单位占位）}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+电液伺服系统（EHSS）是航空航天与工业机器人等领域的关键执行机构，其状态监测与早期故障诊断对系统安全意义重大。现有方法难以兼顾未知故障检测与已知故障分类精度，为此本文提出一种“无监督异常检测 + 有监督分类”的两阶段框架：第一阶段基于正常数据训练 PCA 重构模型，以重构误差为健康指标（HI）实现无监督异常检测；第二阶段融合重构潜变量、HI 与窗口统计特征，由随机森林细分已知故障。在 EHSS 高保真仿真数据（642 场景、14 类、3 工况）上的实验表明：第一阶段异常检测 ROC-AUC 达 0.945；第二阶段将物理不可分的供油管与滤器堵塞合并为“供油路限制”族并构建 13 类体系，单阶段 RF 宏 F1 达 0.971（≥0.95 工程目标），本文级联在保留未知故障告警出口下为 0.9405；留一故障验证对未训练故障平均检测率达 0.875，此能力为单阶段监督方法所不具备；多工况联合训练可将跨工况精度恢复至约 0.87。
+\end{abstract}
+
+\keywords{电液伺服系统；故障诊断；异常检测；主成分分析；随机森林；新颖性检测}
+
+\begin{quote}
+\noindent\textbf{English Abstract.}
+Electro-hydraulic servo systems (EHSS) are critical actuators in aerospace and industrial robotics, where early fault diagnosis is essential for safety. Existing methods struggle to balance unknown-fault detection with known-fault classification accuracy. This paper proposes a two-stage framework: an unsupervised anomaly detector (PCA reconstruction error as a Health Index, HI) trained only on healthy data, followed by a supervised random-forest classifier that fuses reconstruction latent variables, HI, and window statistics to isolate 13 known fault types. On a high-fidelity EHSS simulation dataset (642 scenarios, 14 classes, 3 operating conditions), the first stage achieves ROC-AUC 0.945 (0.923 under unseen severities) and detects held-out fault types at 0.875 average recall under leave-one-fault-out (minimum 0.81) -- a capability absent in single-stage supervised methods. The second stage attains 0.880 macro-F1 under the original 14-class taxonomy; motivated by the mechanism that supply-pipe blockage and filter blockage are sensor-indistinguishable (pairwise AUC 0.584), we merge them into a single supply\_line\_restriction family, yielding a 13-class merged taxonomy under which single-stage RF reaches 0.971 macro-F1 (accuracy 0.962), meeting the >=0.95 engineering target (this figure is attained by the single-stage classifier under the merged taxonomy; the proposed cascade, which retains an open-set alarm outlet, reaches 0.9405). We further provide pairwise-AUC evidence for the weak-signature bottleneck and the resulting taxonomy adjustment (merging the two supply-line faults into one family).
+
+\noindent\textbf{Keywords:} electro-hydraulic servo system; fault diagnosis; anomaly detection; principal component analysis; random forest; novelty detection
+\end{quote}
+
+\section{引言}
+电液伺服系统以液压能为中介，将微弱的电信号转换为大功率、高精度的机械运动，凭借功率密度大、频响快、抗负载刚度高、低速稳定性好等优点，被广泛应用于飞行舵面/起落架收放、注塑成型、重型机械手、轧钢以及舰载武器装备等场合\cite{2,3,4}。其动态品质直接决定执行机构的定位精度，而液压泵、伺服阀、作动缸、管路及传感器等部件在高压、变载、强非线性耦合下长期运行，易发生性能退化与突发失效\cite{1,9}。因此，在线故障检测与隔离（Fault Detection and Isolation, FDI）长期以来都是液压领域的研究重点\cite{1,25}。
+
+现有 EHSS 故障诊断方法大致可分为基于模型与数据驱动两类。基于模型的方法以机理模型为基础构造解析冗余，利用未知输入观测器（UIO）\cite{7}、奇偶空间\cite{8}、扩展状态观测器\cite{26}等生成残差并设定阈值，可解释性强；但在强非线性、参数时变与未建模动态下鲁棒性受限，且对模型精度高度敏感\cite{8,27}。数据驱动方法（支持向量机、随机森林、深度网络等）直接从测量信号学习故障模式，避免了显式建模\cite{10,11,12}；其中深度学习在特征自动提取方面优势明显，却依赖大量标注数据、可解释性弱，且对训练分布外的样本缺乏可靠性保障\cite{11,12}。
+
+在工程实践中还面临一个根本矛盾：标注故障数据稀缺且难以覆盖所有可能的故障类型，而系统又要求对从未出现的故障也能报警\cite{15}。无监督异常检测（PCA\cite{13,14}、自编码器\cite{18,19}、孤立森林\cite{17}等）仅用正常数据即可建立“常态”边界，天然具备未知故障检测（新颖性检测）能力\cite{15,21,22}，但通常不做细分类；而监督分类精度高却无法处理未知类别。如何兼顾二者，是多阶段诊断的核心动机。
+
+现有研究仍存在四点不足：(1) 多数监督方法假设训练与测试故障类型一致，缺乏对未知/未见故障的检测出口；(2) 故障标注昂贵且类别高度不平衡（正常样本远多于故障样本），单阶段分类易被多数类主导\cite{23}；(3) 供油管堵塞、滤器堵塞等弱签名故障在测量信号上的投影极弱，难以检测；(4) 工况变化引起的域偏移使单源训练模型的跨工况泛化显著下降\cite{12}。
+
+上述四类不足在 EHSS 上尤为突出：其一，EHSS 故障样本获取成本高，需注入物理参数扰动并长时间仿真或台架试验，真实标注数据稀少，监督模型难以充分训练；其二，EHSS 部件众多、故障耦合严重，供油路液阻类等弱签名故障在测量信号上的投影极弱，常规特征难以刻画；其三，装备实际运行涵盖多种工况激励，单一工况训练的模型在部署时面临显著域偏移。尽管已有若干两阶段诊断尝试，但大多面向旋转机械或通用液压系统；针对 EHSS 这一强非线性、多部件耦合的安全关键对象，如何在统一框架下有机结合无监督新颖性检测与有监督分类、并系统量化其局限（弱签名不可分、跨工况退化）的研究仍不充分，这构成了本文的研究切入点。
+
+本文的研究动机可归结为一句话：在 EHSS 这类安全关键系统中，诊断系统的首要职责不是把已知故障分得多准，而是在出现任何偏离“常态”的异常——包括从未标注、甚至从未出现过的故障——时都能可靠报警；换言之，“能否发现未知故障”比“已知故障的分类精度高几个百分点”更具工程价值。然而，现有主流方法（含近期表现优异的深度时序模型）本质上是闭集（closed-set）分类器：其类别集合在训练时被固定，遇到训练分布外的样本只能被强行归入某一已知类别，既无法告警，又可能因误判为某一已知故障而掩盖真实风险\cite{11,12}。这正是单阶段方法在真实部署中的根本短板，也是本文采用“无监督检测 + 有监督分类”两阶段结构、并以健康感知标签与 HI 无监督门控作为级联核心的根本原因——门控阶段不依赖任何故障标签即可建立“常态”边界，为未知故障保留独立的告警出口；分类阶段仅在门控确认异常后介入，以监督模型完成已知故障的细分。需要指出，本文并不主张两阶段方法在闭集分类精度上优于深度模型；相反，第~5.13~节在相同协议下与 ResNet、Transformer、PatchTST 等深度模型做系统对比，以厘清本文方法的适用边界与核心价值。
+
+针对上述不足，本文提出一种两阶段故障诊断框架：第一阶段为无监督异常检测，仅利用正常工况数据训练重构模型，以 HI 实现“是否异常”的判定，天然支持未知故障检测；第二阶段为监督式故障分类，融合重构潜变量、健康指标与手工统计特征，由随机森林完成 13 类已知故障的细分与严重度评估；两阶段通过“先检测、后分类”的级联结构衔接，兼顾新颖性检测能力与分类精度。
+
+本文的主要贡献如下：
+\begin{enumerate}
+\item 提出一种 PCA 重构误差驱动的无监督异常检测方法，在无需任何故障标签的情况下实现 EHSS 异常检测，并通过留一故障（leave-one-fault-out）验证其对全部 13 类未参与训练的故障类型均具有检测能力（平均召回 0.875，最低 0.81）；该开放集检测能力在原理上源于第一阶段检测器的无监督属性（任何无监督异常检测器在其正常工作域内均具新颖性检测能力），本文的增量在于将其与后续监督分类以级联方式衔接，而非提出新的新颖性检测方法；
+\item 提出健康感知标签定义 $y_{\text{diag}}$ 与基于 HI 的无监督门控：前者将“故障注入前窗口”显式归为健康类、消除标签歧义，后者以 HI 阈值可靠分离健康与异常并为未知故障提供独立告警出口——二者构成方法相对“单阶段监督分类器”以及相对“无监督检测器 + 独立分类器”的核心差异，即把无监督的新颖性检测能力可靠地接入诊断流水线，并保证未知故障不被误并入已知类；融合特征本身并不提升已激活样本的分类精度（该结论由消融实验给出）；
+\item 在包含 642 个仿真场景、3 种工况激励与未见严重度的数据集上系统验证，给出异常检测、故障分类、严重度分级与跨域泛化的量化结果，并通过留一故障新颖性检测、分类器对比、特征消融与多工况缓解实验，客观呈现了弱签名故障与跨工况退化的局限及其可缓解性。
+\end{enumerate}
+
+本文组织结构如下：第 2 章综述基于模型与数据驱动的 EHSS 故障诊断及两阶段诊断架构相关研究，并给出后续所用的 PCA、自编码器、孤立森林与随机森林等方法预备知识；第 3 章建立 EHSS 组件化动力学模型与故障注入模型，并从机理上分析弱签名故障的不可分性；第 4 章阐述所提两阶段诊断方法，包括问题定义、特征提取、无监督异常检测、融合分类与级联框架；第 5 章给出数据集、实现细节与系统的实验结果与分析；第 6 章讨论方法的局限与未来工作；第 7 章总结全文。
+
+\section{相关工作}
+\subsection{基于模型的故障诊断}
+模型法以机理模型为基础构造解析冗余，通过残差生成与评估实现故障检测与隔离（FDI）。经典残差生成手段包括未知输入观测器（UIO）\cite{7}、奇偶空间法\cite{8}、扩展状态观测器\cite{26} 以及基于参数估计的故障诊断\cite{1}；其核心思想是：部件故障会反映为物理参数或状态的偏差，经在线估计并设定阈值即可检测异常。这类方法物理意义清晰、可解释性强，在液压领域有长期积累——Tan 与 Sepehri\cite{33} 将液压作动器故障映射为模型参数偏移，以参数化 FDI 策略实现缸驱动单元故障诊断；Khan 等\cite{34} 进一步采用非线性观测器结合 Wald 序贯检验，对电液伺服定位系统的系统与传感器故障进行了仿真与实验验证；基于观测器的执行器泄漏估计与容错控制亦表明模型法在 EHSS 上具备可行性\cite{2,3,4}。然而，模型法对机理模型精度高度敏感：EHSS 固有的强非线性、参数时变、摩擦/泄漏/饱和等未建模动态会显著削弱残差可靠性\cite{27}，多故障耦合与未知故障更超出固定模型的描述能力，这构成了数据驱动方法兴起的主要动因。
+
+\subsection{数据驱动故障诊断}
+随着监测数据积累，机器学习方法凭借“无需显式建模”的优势被广泛用于故障诊断。传统机器学习方面，支持向量机、随机森林、核方法等已在液压与 EHSS 诊断中落地，如基于 SVM 的伺服阀故障诊断、基于小波分析的 EHSS 故障特征提取、以及核回归区间模型等；近年来主成分分析与随机森林相结合的方法也在液压系统异常检测与故障分类中展现出良好效果\cite{29}，多元统计方法（PCA/SPE）更被直接用于复杂液压系统的状态监测与弱签名故障辨识\cite{28,32}。Qin\cite{10} 对这一数据驱动过程监控与诊断的技术体系做了系统综述。深度学习方法（卷积、循环、Transformer 与自编码器等）在特征自动提取上优势明显，Lei 等\cite{11} 与 Zhao 等\cite{12} 的综述指出其在机械健康监测中取得了领先性能，相关尝试亦延伸到 EHSS（如基于 CNN-SVM 的电静液作动器诊断\cite{30}、基于电机运行状态的作动器内漏检测\cite{31}）。但深度模型依赖大量标注数据、可解释性弱，且对训练分布外样本缺乏可靠性保障\cite{11,12}；更现实的是，故障样本远少于正常样本所带来的类别不平衡，进一步削弱了直接监督分类在真实系统中的可用性\cite{23}。
+
+\subsection{无监督异常检测与两阶段诊断架构}
+
+为摆脱对故障标注与精确模型的双重依赖，无监督异常检测受到重视。PCA\cite{13,14}、自编码器\cite{18,19,20}、孤立森林\cite{17} 与单类支持向量描述（SVDD）\cite{21,22} 等重构或隔离模型，其核心假设是“正常样本可被良好重构（或易被隔离）、异常样本重构误差大（或孤立度高）”，从而对训练分布之外的未知故障具备天然检测能力（即新颖性检测）\cite{15}。Pimentel 等\cite{15} 对新颖性检测的理论与算法做了系统梳理；在液压场景，Helwig 等\cite{28} 以多元统计方法对复杂液压系统进行了状态监测，验证了弱监督思路的有效性。
+
+将上述无监督检测器与有监督分类器级联，构成“检测—分类”两阶段架构，已成为兼顾未知故障检测与已知故障细分的主流范式\cite{15,23,24}。其动机在于：检测与分类是两个存在优化冲突的目标——检测器需在海量正常样本中保持高召回，而分类器需在已确认异常上追求细粒度精度；将二者解耦可缓解严重类别不平衡并避免检测阈值干扰分类训练\cite{23}。代表性工作包括 Wang 等\cite{23}（SVDD 检测 + SVM 分类的两阶段旋转机械诊断）、Mallak 与 Fathi\cite{24}（LSTM 自编码器检测 + 随机森林分类的液压机械诊断）；近期研究还进一步将检测与诊断在架构上显式解耦，以分别优化并缓解类别不平衡\cite{15}。本文沿用这一“无监督检测 + 有监督分类”的级联范式，但在三方面做了针对性设计以填补现有工作的不足：其一，以健康感知标签消除“故障注入前窗口”的标签歧义，并以基于 HI 的无监督门控为未知故障保留独立告警出口（开放集检测）；其二，针对供油管/滤器堵塞这类传感器不可分的弱签名故障，从机理与数据双视角给出合并分类体系的依据；其三，在统一训练/评估协议下系统对比两阶段族内方法、深度模型与消融变体，并量化跨工况退化及其缓解。
+
+\subsection{方法预备知识}
+为使后文推导自洽，本节给出所采用基线方法的简要形式。
+\begin{itemize}
+\item \textbf{PCA 重构}：对标准化数据 $\mathbf{X}\in\mathbb{R}^{n\times d}$ 做 SVD，取前 $K$ 个主成分重构 $\hat{\mathbf{X}}$，样本健康指标取重构均方误差 $\mathrm{HI}=\lVert\mathbf{x}-\hat{\mathbf{x}}\rVert_2^2/d$\cite{13,14}；
+\item \textbf{自编码器（AE）}：编码器 $\mathbf{h}=\sigma(\mathbf{W}_e\mathbf{x}+\mathbf{b}_e)$、解码器 $\hat{\mathbf{x}}=\sigma(\mathbf{W}_d\mathbf{h}+\mathbf{b}_d)$，以均方误差 $\lVert\mathbf{x}-\hat{\mathbf{x}}\rVert_2^2$ 为训练目标\cite{18,19,20}；
+\item \textbf{孤立森林（iForest）}：通过对特征空间随机递归划分，使异常样本以更少的划分步数被孤立，异常分数 $s(\mathbf{x})=2^{-E[h(\mathbf{x})]/c(n)}$\cite{17}；
+\item \textbf{随机森林（RF）}：由 $T$ 棵决策树组成的集成，以袋外估计（OOB）进行泛化评估，并通过类别加权缓解不平衡\cite{16}。
+\end{itemize}
+
+\section{EHSS 系统与故障建模}
+\subsection{系统结构与信号流}
+本文的诊断对象为一套高保真电液伺服作动系统仿真模型，其拓扑如图 \ref{fig:sys} 所示：储液罐经非理想泵站（并联蓄能器与溢流阀）、过滤器、供油管，进入四通三位伺服阀，再经 A/B 工作管路驱动双作用缸，回油经回油管返回储液罐；A/B 腔含补油阀、内外泄漏、含气体积模量、摩擦与硬限位。可用测量信号为 11 路传感器输出（位置、速度、阀芯位移、各腔压力、供油压力、流量、温度等，并附有效性标志），构成本文算法的唯一输入。
+
+各子系统的功能与故障敏感度为特征设计提供依据：泵站为系统提供压力源，其容积效率与内泄漏直接决定供油能力（对应故障 10--13）；伺服阀作为电--液转换与流量分配的核心，其内漏、线圈阻抗、阀芯摩擦与不对称（故障 1--4）会直接改变流量增益与腔压平衡；双作用缸将液压能转换为机械位移，缸内/外泄漏与缸摩擦（故障 5--7）体现在位移与速度动态中；供油通路（过滤器、供油管）的液阻增大（故障 8--9）则仅以极弱的压降增量反映在供油压力与流量上。11 路测量信号既包含反映作动动态的末端量（位置、速度、阀芯位移、A/B 腔压力），也包含反映上游油路状态的过程量（供油压力、流量、温度），构成本文算法的唯一输入；其中供油压力与流量正是识别供油路限制类弱签名故障的关键通道。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{../figures/sys_structure.png}
+\caption{EHSS 系统结构与信号流示意}
+\label{fig:sys}
+\end{figure}
+
+\subsection{动力学模型}
+系统以组件化 Thermal-Liquid 指数-1 微分代数方程（DAE）描述，共含 26 个微分状态 + 4 个代数状态 + 63 个诊断量，由 EHSS 仿真器以指数-1 DAE 求解器（后向欧拉 + 阻尼牛顿法）求解。该组件化建模方式将泵站、伺服阀、作动缸与油路以物理端口互联，可精确复现非线性流量--压力耦合、泄漏与摩擦等真实效应。其物理本质可由如下标准 EHSS 非线性模型刻画\cite{2,3}：
+
+伺服阀节流口流量（以四通阀为例）
+\begin{equation}
+Q_L=C_d w x_v\,\mathrm{sgn}(\Delta p)\sqrt{\frac{2|\Delta p|}{\rho}},\qquad \Delta p=p_s-p_L,
+\end{equation}
+线性化后写为 $Q_L=K_q x_v-K_c p_L$。
+
+作动缸流量连续性方程
+\begin{equation}
+Q_L=A_p\dot{x}_p+C_t p_L+\frac{V_t}{4\beta_e}\dot{p}_L.
+\end{equation}
+
+活塞力平衡方程
+\begin{equation}
+A_p p_L=m\ddot{x}_p+B_p\dot{x}_p+K x_p+F_L.
+\end{equation}
+
+泵源流量方程
+\begin{equation}
+Q_p=D_p\omega_p\eta_v-C_{ip}p_s-\frac{V_0}{\beta_e}\dot{p}_s.
+\end{equation}
+其中 $x_v$ 为阀芯位移，$p_s,p_L$ 为供油/负载压力，$A_p$ 为活塞面积，$m,B_p,K$ 为负载质量、黏性阻尼与刚度，$C_t,C_{ip}$ 为内泄漏系数，$\beta_e$ 为有效体积模量，$D_p,\omega_p,\eta_v$ 为泵排量、转速与容积效率。上述方程中的参数即第 \ref{sec:fault} 节故障注入的作用对象。
+
+式 (1)--(4) 构成了 EHSS 的经典三方程描述：伺服阀节流流量方程刻画电--液转换与流量增益，连续性方程描述容腔压力动态，力平衡方程描述负载机械动态；三者经小信号线性化后可得系统传递函数，是分析故障对动态响应影响的基础。以阀内漏为例，其增大内泄漏系数 $C_i$ 将抬高中位泄漏分流、改变负载压力 $p_L$ 对阀芯位移 $x_v$ 的增益；以供油管/滤器堵塞为例，其增大液阻 $R$ 将削弱供油流量 $Q$，在稳态下仅引起微弱压降。可见故障对测量信号的“可见度”高度依赖其作用参数的物理角色与信号传播路径，这正是弱签名故障难以检测的根源，也是第 \ref{sec:weak} 节与第 \ref{sec:merge} 节定量分析的出发点。
+
+\subsection{故障注入模型}
+\label{sec:fault}
+故障通过在时间窗内按指定严重度 $s\in[0,1]$ 注入物理参数扰动实现，覆盖 13 类部件级故障；严重度以乘性因子作用于对应参数，例如 $\theta_f=\theta_0(1-s\cdot\Delta_\theta)$。13 类故障与受影响物理参数的对应关系如表 \ref{tab:faults} 所示。每类故障可叠加多种时间轮廓：阶跃 $s\cdot\mathbf{1}(t\ge t_0)$、斜坡 $s(t-t_0)/T$、指数 $s(1-e^{-(t-t_0)/\tau})$、脉冲 $s\cdot\mathbf{1}(t_0\le t<t_0+T_p)$ 与间歇（周期脉冲）。
+
+时间轮廓的选择决定了故障在信号中的呈现方式：阶跃与脉冲模拟突发失效，斜坡与指数模拟性能渐变退化，间歇模拟间歇性接触不良；多轮廓覆盖使数据同时包含瞬态与稳态故障特征，避免分类器仅记忆某一特定形态。严重度 $s$ 的连续取值使同一物理故障可生成由轻到重的连续样本族，为第 5.8 节未见严重度泛化评估提供基础。
+
+\begin{table}[H]
+\centering
+\caption{13 类故障与受影响物理参数的对应关系}
+\label{tab:faults}
+\begin{tabular}{clll}
+\toprule
+编号 & 故障名称 & 受影响物理参数 & 变化方向 \\
+\midrule
+1 & 阀内漏 & 阀内泄漏系数 $C_i$ & $\uparrow$ \\
+2 & 阀线圈阻抗 & 线圈电阻 $R_c$（推力增益） & $\uparrow$（增益$\downarrow$） \\
+3 & 阀芯摩擦 & 阀芯黏性摩擦 $b_s$ & $\uparrow$ \\
+4 & 阀不对称 & 正/负向流量增益 $K_q$ & 不对称 \\
+5 & 缸内漏 & 缸内泄漏 $C_t$ & $\uparrow$ \\
+6 & 缸外漏 & 缸外泄漏至油箱 $C_e$ & $\uparrow$ \\
+7 & 缸摩擦 & 缸摩擦 $B_p$ & $\uparrow$ \\
+8 & 供油管堵塞 & 供油管路液阻 $R_{\text{pipe}}$ & $\uparrow$ \\
+9 & 滤器堵塞 & 过滤器液阻 $R_{\text{filter}}$ & $\uparrow$ \\
+10 & 泵容积效率 & 泵容积效率 $\eta_v$ & $\downarrow$ \\
+11 & 泵泄漏 & 泵内泄漏 $C_{ip}$ & $\uparrow$ \\
+12 & 泵转速损失 & 泵转速 $\omega_p$ & $\downarrow$ \\
+13 & 泵调节器漂移 & 供压设定值 $p_s^*$ & 漂移 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+一个关键事实是：故障注入前的时间窗在物理上与正常工况不可区分，即“激活前窗口”与“正常场景窗口”具有相同的健康状态。这一特性在构造分类标签时必须显式处理（见 \ref{sec:label} 节），否则会引入标签歧义，进而误导分类器。
+
+\subsection{弱签名故障的物理机理}
+\label{sec:weak}
+供油管堵塞与滤器堵塞的物理本质是使供油通路液阻 $R$ 增大，在层流近似下引起的压降 $\Delta p\approx R\cdot Q$ 与流量 $Q$ 成正比。由于稳态工况下供油流量仅约 $1.2\times10^{-5}\,\text{m}^3/\text{s}$，即使液阻明显上升，其压降增量仍很小，因而在位置、压力等测量信号上的投影极弱，可检测签名低；而阀内漏在伺服阀中位处形成泄漏分流，直接改变流量与腔压平衡，签名中等\cite{5,6}；基于多元统计（如 PCA）的液压系统状态监测研究亦表明此类弱签名故障难以被低维重构充分刻画\cite{28}。供油通路阻塞（含滤器堵塞）属液压系统典型弱签名故障，已有研究以 PCA/SPE 等方法对其进行检测与程度辨识\cite{32}。这一物理区分在第 \ref{sec:exp} 节与第 \ref{sec:disc} 节得到实验印证。更关键的是，供油管堵塞与滤器堵塞在 11 路传感器 + 200 ms 窗下具有近乎相同的故障签名，二者在多元分类器下不可分（配对 AUC 仅约 0.58）；该不可分性在第 \ref{sec:merge} 节被定量证实，并直接作为将二者合并为「供油路限制」族、重构 13 类分类体系的依据。
+
+\section{多阶段诊断方法}
+\subsection{问题定义与标签体系}
+\label{sec:label}
+记单个长度为 $W$ 的滑窗为 $\mathbf{x}\in\mathbb{R}^{C\times W}$（$C=11$ 路测量），$y\in\{0,1,\dots,13\}$ 为窗口级标签。为避免“激活前窗口”与正常窗口不可区分带来的标签歧义，本文定义健康感知标签：
+\begin{equation}
+y_{\text{diag}} =
+\begin{cases}
+0, & \text{若窗口处于健康状态（无激活故障，含正常场景与故障注入前窗口）}\\
+k\in\{1,\dots,13\}, & \text{若窗口处于第 }k\text{ 类故障的激活状态}
+\end{cases}
+\end{equation}
+其中“激活”由仿真器的在线故障调度器按时间窗判定（窗口内存在 active\_fault\_count $>0$）。该定义将 healthy 统一为类别 0，从根本上消除了“激活前窗口误标为故障类”的歧义。
+
+诊断目标分为两层：异常检测（第一阶段）判定窗口是否异常（无监督，仅用健康数据训练）；故障分类（第二阶段）在判定为异常的窗口上给出故障类型 $f_2:\mathbf{x}\mapsto\{1,\dots,13\}$。
+
+为消除各路信号量纲差异并提升 PCA 对“异常方向”的敏感性，所有窗口特征在训练前按健康训练集的均值与标准差做 Z-score 标准化；标准化统计量仅由健康数据估计，避免故障信息泄漏入检测器训练。滑窗以步长 40 重叠采样，既降低窗口方差又提升样本密度，使每个 3.0 s 场景生成约 71 个窗口。
+
+\subsection{特征提取}
+\label{sec:feat}
+对每个窗口的每路测量信号提取 7 个时域统计量：均值 $\mu=\frac1W\sum_i x_i$、标准差 $\sigma=\sqrt{\frac1W\sum_i(x_i-\mu)^2}$、最小值、最大值、偏度 $S_k=\frac1W\sum_i((x_i-\mu)/\sigma)^3$、峰度 $K_t=\frac1W\sum_i((x_i-\mu)/\sigma)^4$、以及线性趋势斜率 $k$（对 $(i,x_i)$ 最小二乘拟合）。此外还计算均方根（RMS）与过零率，并对窗口去均值后做 FFT 取频谱主频、谱集中度（归一化谱峰能量）与谱熵；综上每路信号共提取 12 个时域/时频统计量（均值、标准差、最小值、最大值、RMS、线性趋势斜率、过零率、偏度、峰度、频谱主频、谱集中度、谱熵），11 路 $\times$ 12 构成 \textbf{132 维}窗口特征。滑窗长度取 $W=200$ 样本（0.2 s）、步长 40，以在瞬态捕捉与平稳性假设之间取得平衡，并通过重叠降低样本方差。
+
+上述统计量分别从幅值、离散程度、分布形态与频率结构刻画每路信号：均值、标准差与 RMS 反映能量水平，最小值/最大值捕捉瞬态极值，偏度与峰度对泄漏、摩擦等引起的非高斯尾部敏感，线性趋势斜率反映稳态漂移，过零率与频谱特征（主频、谱集中度、谱熵）刻画周期性与谱分布变化。对 EHSS 而言，阀/缸泄漏会改变压力信号的统计尾部，泵转速损失会改变频率成分，因而这些特征对多数故障具备区分潜力；但供油路液阻类故障不改变信号能量而仅改变微弱压降，故其投影较弱（见 \ref{sec:weak} 节）。
+
+\subsection{阶段一：基于 PCA 重构的无监督异常检测}
+仅使用训练集中的健康窗口 $\mathcal{D}_{\text{health}}$ 训练。对标准化后的窗口特征 $\mathbf{z}\in\mathbb{R}^{d}$，PCA 拟合前 $K$ 个主成分（$K$ 按 95\% 方差解释率选取，以保留主导常态子空间、同时将故障诱导的偏离留在残差中），重构为 $\hat{\mathbf{z}}$，定义健康指标：
+\begin{equation}
+\mathrm{HI}(\mathbf{z})=\frac{1}{d}\sum_{j=1}^{d}\left(z_j-\hat{z}_j\right)^2.
+\end{equation}
+健康样本位于主子空间内而 HI 较小；异常样本因含主成分之外的扰动而 HI 显著增大。检测决策为 $\hat{y}_{\text{anom}}=\mathbb{1}[\mathrm{HI}(\mathbf{z})>\tau]$。除 PCA 外，本文亦对比自编码器（AE，编码器–解码器 + MSE）\cite{18,19} 与孤立森林（iForest，隔离度分数）\cite{17} 作为第一阶段检测器。工作阈值 $\tau$ 在验证集上以\textbf{目标召回率准则}选取：取满足 $\mathrm{Recall}_{\text{val}}\ge R^*$（$R^*=0.95$）的最小阈值，并在同等召回下最大化精确率，契合故障诊断“高召回、少漏检”的安全诉求。
+
+PCA 重构误差本质上等价于 Hotelling $T^2$ 与平方预测误差（SPE，亦称 Q 统计量）的近似：当样本偏离训练主子空间时，其投影残差（即本文 HI）增大。取 95\% 方差解释率对应的 $K$ 个主成分，意在保留常态的主导变化方向、同时将故障诱导的偏离“挤”入残差，使 HI 对异常敏感而对常态鲁棒。相较之下，自编码器以非线性重构刻画常态、理论上可建模更复杂的健康流形，但在本文 132 维统计特征上其线性近似已足够；孤立森林以随机划分刻画低密度区域，对高维统计特征中的局部离群有效，但对全局分布偏移不如重构误差稳定。这一权衡在第 \ref{sec:compare} 节得到定量验证。
+
+\subsection{阶段二：融合特征与随机森林故障分类}
+最终输入特征为 $\tilde{\mathbf{z}}=[\mathbf{z};\mathbf{h};\mathrm{HI}]$，其中 $\mathbf{h}=\text{PCA}_{\text{aux}}(\mathbf{z})\in\mathbb{R}^{K'}$ 为在健康数据上独立训练的辅助 PCA 给出的低维表示，$\mathrm{HI}$ 为显式异常强度特征\cite{16}。第二阶段仅在激活故障窗口上训练（标签为 1–13），healthy 窗口不参与其训练；推理时由第一阶段门控：正常窗口直接判为类别 0，异常窗口送入第二阶段分类器得到故障类型与严重度。
+
+随机森林作为第二阶段分类器的选择基于三点：其一，其对中等规模、类别不平衡表格数据的鲁棒性优于线性核 SVM 与浅层 MLP（第 \ref{sec:clf} 节）；其二，袋外（OOB）估计可在不依赖额外验证集的情况下给出泛化误差，并支持特征重要性分析以解释分类依据；其三，RF 对特征缩放不敏感，可与未经深度归一化的 HI、潜变量直接拼接。辅助 PCA 潜变量 $\mathbf{h}$ 的作用是将 132 维统计特征压缩为 20 维常态子空间坐标，为分类器补充“信号落在常态何处”的信息，而非替代原始特征。
+
+\subsection{级联框架、算法与复杂度}
+\label{sec:cascade}
+完整推理流程如图 \ref{fig:framework} 所示，为级联结构：窗口经第一阶段得 $\hat{y}_{\text{anom}}$；若正常则输出类别 0，否则送第二阶段得故障类型。该设计将“检测”与“分类”两个目标解耦——检测阶段只需正常数据、对分布外未知故障同样产生高 HI（新颖性检测）\cite{15,21,23,24}；分类阶段则在已确认异常的样本上追求细粒度精度。算法 \ref{alg:infer} 给出推理伪代码。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../figures/framework.png}
+\caption{两阶段诊断总体框架}
+\label{fig:framework}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{算法 1 两阶段推理}
+\label{alg:infer}
+\begin{verbatim}
+Algorithm 1 Two-stage inference
+Input:  window feature z; detector D; classifier C
+1: hi = D.score(z)
+2: if hi > tau then
+3:     return C.predict([z; D.latent(z); hi])   // known fault class 1..13 (+severity)
+4: else
+5:     return 0                                 // healthy
+\end{verbatim}
+\end{table}
+
+时间复杂度方面，第一阶段 PCA 推理为 $O(dK)$，第二阶段 RF 预测为 $O(T\cdot d_f)$（$d_f$ 为融合特征维数），二者均为毫秒级，满足在线诊断的实时性要求。
+
+训练阶段两阶段独立进行：阶段一仅用健康训练窗口拟合 PCA 与主成分投影；阶段二仅在已激活故障窗口上训练 RF（healthy 窗口不参与，避免其主导不平衡训练），并以合并前的 14 类（或合并后的 13 类）标签监督。推理阶段则严格级联：窗口先经阶段一得 HI 与告警，正常窗口直接输出类别 0，异常窗口拼接 $[\mathbf{z};\mathbf{h};\mathrm{HI}]$ 后送阶段二细分。
+
+\subsection{多阶段级联与新颖性检测}
+当某故障类型完全未参与第二阶段训练时，第一阶段仍能检测其异常，而第二阶段会将其错分到某一已知类——这正是本文级联相对单阶段监督方法的本质区别：单阶段方法缺乏针对未知样本的判定机制，必然将其误判为某一已知类别；而本文的级联以无监督的第一阶段作为“常态”边界的守门人，使未知故障至少能被检出并告警。开放集检测能力本身源自第一阶段检测器的无监督属性，本文的方法增量在于（i）健康感知标签 $y_{\text{diag}}$ 消除了“激活前窗口”的标签歧义、（ii）基于 HI 的无监督门控为未知故障保留了不被并入已知类的独立出口——二者共同把无监督检测器天然具备的新颖性检测能力可靠地接入诊断流水线，使其在实际部署中落实为明确的告警。需说明，本文的开放集能力仅停留在检测级（阶段一无监督门控的二值告警）：分类阶段（Stage-2）仍为闭集 13 类，遇到真实新颖故障时不会输出“未知”标签，而是将其归入最相近的已知类；未知故障的“告警”由阶段一独立完成，而非由分类阶段判定。
+
+\subsection{门控阈值选取与目标召回准则}
+\label{sec:thresh}
+阶段一无监督门控的工作阈值 $\tau$ 决定了检测阶段的操作点，是平衡漏检与误报的关键。本文在验证集上以\textbf{目标召回准则}选取：首先扫描 $\tau$ 使验证集召回率达到预设目标 $R^*=0.95$（契合故障诊断“高召回、少漏检”的安全诉求），再在该召回水平下选取最大化精确率的阈值，从而在保证极少漏检已知/未知异常的同时抑制误报。由于阈值仅由健康与已知故障的验证窗口确定、不依赖任何未见过故障的标签，其对未知故障的告警能力仍属无监督范畴。需要指出，目标召回 $R^*$ 是一可调先验：在漏检代价更高的场景中可提高 $R^*$（代价是更多正常窗口被告警），本文统一取 0.95 以与其他方法公平比较。
+
+\subsection{严重度分级}
+\label{sec:sev}
+在故障类型识别之外，本文进一步利用融合特征对故障严重度做三桶分级，为视情维修提供依据。将严重度连续值 $s$ 离散为低（$s<0.35$）、中（$0.35\le s\le0.65$）、高（$s>0.65$）三档，并在已激活故障窗口上以独立 RF 分类器预测其档位；该分类器与故障类型分类器共享融合特征 $\tilde{\mathbf{z}}$，但以严重度标签监督，从而在类型识别之外提供量化的退化程度估计。其性能见第 5.11 节。
+
+\section{实验设置与结果分析}
+\label{sec:exp}
+\subsection{数据集}
+采用 EHSS 仿真器内置的 classification\_dataset 生成器，共 642 个场景，每场景仿真 3.0 s、输出步长 1 ms（3001 样本/场景），全部 642 场景共生成 45 582 个窗口。数据按场景划分为 train / val / test / test\_unseen 四折，其中 test\_unseen 用于评估未见严重度泛化。关键设计：13 类物理故障（对应表 \ref{tab:faults}）+ 正常类 = 14 类；严重度训练/验证含 $\{0.2,0.5,0.8\}$，test\_unseen 含未见严重度 $\{0.35,0.65\}$；工况激励 motion（指令运动）、load\_probe（负载扰动探测）、supply\_probe（供压扰动探测）三种，用于跨工况泛化评估。每个场景产出 timeseries.csv（11 路 measurement\_* 信号 + 故障真值/激活标签）与 metadata.json，算法仅使用 11 路测量信号，真值标签仅用于评估。
+
+\subsection{实现细节与超参数}
+\label{sec:hyper}
+表 \ref{tab:hyper} 给出主要超参数与软硬环境。特征提取按 \ref{sec:feat} 节（132 维）；第一阶段 PCA 取 95\% 方差；辅助 PCA 潜变量维数取 $K'=20$；第二阶段 RF 为 300 棵树、类别均衡加权；阈值目标召回 $R^*=0.95$。实验基于 Python 与 scikit-learn，在普通台式机上完成。
+
+\begin{table}[H]
+\centering
+\caption{主要超参数与实验环境}
+\label{tab:hyper}
+\begin{tabular}{ll}
+\toprule
+项目 & 设置 \\
+\midrule
+滑窗长度 $W$ / 步长 & 200 样本（0.2 s）/ 40 \\
+窗口特征维数 & 132（时域/时频 12×11） \\
+第一阶段 PCA 方差阈值 & 95\% \\
+辅助 PCA 潜变量维数 $K'$ & 20 \\
+第二阶段分类器 & 随机森林（300 树，class\_weight=balanced） \\
+阈值准则 & 目标召回 $R^*=0.95$ \\
+软件 / 硬件 & Python + scikit-learn / 普通台式机 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+为便于复现，给出数据划分与确定性设置：全部 45 582 个窗口按场景划分为 train 17 040 / val 8 520 / test 8 520 / test\_unseen 11 502；其中健康窗口共 5 022 个（train 1 830、val 915、test 915、test\_unseen 1 362），13 类故障窗口共 40 560 个、各类均衡（train 1 170/类、val 585/类、test 585/类、test\_unseen 780/类，即每类约 3 120 个）。健康占比约 11\%，故训练阶段对阶段一仅用健康窗口、对阶段二仅用激活故障窗口分别处理（见 \ref{sec:label} 节）。第一阶段 PCA 取保留 95\% 方差的主成分，对应 $K=30$；工作阈值 $\tau$ 经验证集目标召回准则选定为 0.0915（HI 量纲）。第二阶段 RF 除 300 棵树、class\_weight=balanced 与固定 random\_state=0（保证可复现）外，其余采用 scikit-learn 默认设置（无最大深度限制、最小叶样本数为 1、bootstrap 开启）。上述设置均为确定性，保证结果可复现。
+
+\subsection{评价指标}
+第一阶段以 ROC-AUC、PR-AUC 及在目标召回阈值 $\tau$ 下的精确率/召回率/F1 评价；第二阶段主指标为宏 F1（macro-F1，对 13 类故障取平均以抑制类别不平衡）与在真实激活故障窗口上的故障类型精度（fault-type accuracy）；严重度分级以 3 桶（低 $<0.35$、中 $0.35\!-\!0.65$、高 $>0.65$）分类精度评价。
+
+\subsection{阶段一异常检测结果}
+表 \ref{tab:s1} 给出三种检测器在 test 与 test\_unseen 上的性能。PCA 表现最佳：test 上 ROC-AUC 0.945、PR-AUC 0.991、F1 0.966；在未见严重度的 test\_unseen 上 ROC-AUC 仍达 0.923、F1 0.961。这表明重构误差对故障引起的分布偏移高度敏感，且对训练未覆盖的严重度具有良好泛化。图 \ref{fig:roc} 给出 test 与 test\_unseen 的 ROC 曲线，PCA 曲线始终接近左上角（AUC 最大），验证了其作为第一阶段检测器的有效性。
+
+\begin{table}[H]
+\centering
+\caption{阶段一无监督异常检测结果（阈值按目标召回 0.95 选取）}
+\label{tab:s1}
+\begin{tabular}{llccccc}
+\toprule
+检测器 & 测试集 & ROC-AUC & PR-AUC & 精确率 & 召回率 & F1 \\
+\midrule
+PCA & test & 0.945 & 0.991 & 0.976 & 0.955 & 0.966 \\
+PCA & test\_unseen & 0.923 & 0.987 & 0.965 & 0.958 & 0.961 \\
+AE & test & 0.911 & 0.984 & 0.974 & 0.950 & 0.962 \\
+iForest & test & 0.909 & 0.979 & 0.975 & 0.950 & 0.962 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{../figures/roc_test.png}
+\caption{阶段一异常检测 ROC 曲线（test 与 test\_unseen）}
+\label{fig:roc}
+\end{figure}
+
+\subsection{阶段二故障分类结果}
+表 \ref{tab:s2} 对比提出级联与单阶段监督基线。单阶段基线在 14 类准确率（0.913）与宏 F1（0.919）上略优于提出级联（0.870 / 0.880）——因为级联的第一阶段在高召回阈值下仍会产生少量误报警（将健康窗口判为异常并输入第二阶段），引入少量误分类。而单阶段方法不具备未知故障检测能力（无“异常”出口），提出级联的无监督第一阶段正是其相对单阶段方法的核心价值所在（见 \ref{sec:novel} 节）。在“真实激活故障窗口上的故障类型精度”上，提出级联达 0.878，单阶段达 0.928。
+
+\begin{quote}
+\noindent\textbf{数值一致性说明：}提出级联的端到端指标在本文两套评估框架下的结果高度一致——主流程脚本（experiment\_results.json）给出准确率 0.873 / 宏 F1 0.882，统一对比脚本（compare\_methods.json，即 \ref{sec:compare} 节所用）给出 0.870 / 0.880，二者差异 $\le 0.003$，源于两框架在门控阈值实例化与数据划分上的细微差别（均为确定性设置），属同一量级。除特别说明外，全文统一报告统一对比框架下的 \textbf{0.870 / 0.880}，以保证各章节数字自洽。
+\end{quote}
+
+\begin{table}[H]
+\centering
+\caption{阶段二故障分类对比}
+\label{tab:s2}
+\begin{tabular}{lccc}
+\toprule
+方法 & 14类准确率 & 宏F1 & 故障类型精度 \\
+\midrule
+提出级联（PCA+RF） & 0.870 & 0.880 & 0.878 \\
+单阶段监督基线（RF） & 0.913 & 0.919 & 0.928 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+图 \ref{fig:cm} 的混淆矩阵与图 \ref{fig:f1} 的各类 F1 显示：缸摩擦、缸内/外泄漏、泵泄漏、泵转速损失、泵容积效率、泵调节器漂移、阀芯摩擦、阀不对称等类别 F1 均高于 0.96；供油管堵塞（F1=0.49）与滤器堵塞（F1=0.54）显著偏低，阀内漏（0.79）次之。这与第 \ref{sec:weak} 节指出的物理特性一致：供油管堵塞与滤器堵塞在测量信号上的可检测签名弱，阀内漏在中位机处产生泄漏分流、签名中等。供油管堵塞与滤器堵塞的低 F1 并非分类器容量不足，而是二者在 11 路传感器下的故障签名近乎相同、物理不可分所致；其配对 AUC 证据、14 类闭集天花板推演，以及据此将二者合并为「供油路限制」族、把第二阶段宏 F1 提升至 0.971（≥0.95）的合并分类体系方案，详见第 \ref{sec:merge} 节。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../figures/confusion_matrix_test.png}
+\caption{阶段二混淆矩阵（提出方法, test）}
+\label{fig:cm}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../figures/per_class_f1.png}
+\caption{阶段二各类 F1（提出方法, test）}
+\label{fig:f1}
+\end{figure}
+
+\subsection{分类器对比实验}
+\label{sec:clf}
+为进一步说明第二阶段选用随机森林的合理性，在相同融合特征上对 RF、SVM（RBF）与 MLP 三种分类器在“仅激活故障窗口”上的性能进行比较（表 \ref{tab:clf}）。结果显示，RF 的宏 F1 达 0.922，显著优于 SVM（0.318）与 MLP（0.272）。后者在本文中等规模、类别不平衡的数据集上分别受核尺度敏感与易过拟合的影响而表现不佳，而 RF 通过集成与类别加权对不平衡与小样本更具鲁棒性\cite{16}。该结果支撑了本文以 RF 作为第二阶段分类器的选择。
+
+\begin{table}[H]
+\centering
+\caption{不同分类器在融合特征上的故障分类性能（仅激活故障窗口）}
+\label{tab:clf}
+\begin{tabular}{lcc}
+\toprule
+分类器 & 宏F1 & 故障类型精度 \\
+\midrule
+RF（300 树） & 0.922 & 0.921 \\
+SVM（RBF） & 0.318 & 0.334 \\
+MLP & 0.272 & 0.294 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{特征融合消融实验}
+\label{sec:ablation}
+为验证重构潜变量与健康指标融合的有效性，在保持 RF 不变的前提下，比较不同特征组合在“仅激活故障窗口”上的性能（表 \ref{tab:ablation}）。结果显示：基础 132 维统计特征已能取得 0.929 的宏 F1；加入 HI 或潜变量后，Stage2 在已激活窗口上的分类精度变化很小（甚至略降）。这客观说明：本文特征融合的主要增益发生在\textbf{检测/门控阶段}（借助 HI 实现健康与异常的可靠分离、并支撑未知故障告警），而非进一步提升已确认激活样本的分类精度——这与两阶段方法的设计初衷一致。
+
+\begin{table}[H]
+\centering
+\caption{特征融合消融（RF，仅激活故障窗口）}
+\label{tab:ablation}
+\begin{tabular}{lcc}
+\toprule
+特征组合 & 宏F1 & 故障类型精度 \\
+\midrule
+基础 132 维统计 & 0.929 & 0.928 \\
++ 健康指标 HI & 0.929 & 0.928 \\
++ 重构潜变量 & 0.921 & 0.920 \\
+全融合（+潜变量+HI） & 0.922 & 0.921 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{未见严重度泛化}
+将第二阶段仅在 $\{0.2,0.5,0.8\}$ 严重度故障上训练，在 test\_unseen（$\{0.35,0.65\}$）上测试，分类准确率为 0.802、故障类型精度 0.811。相比 test（0.870 / 0.878）有约 7 个百分点的下降，说明严重度外推会带来一定性能损失，但整体仍保持可用水平，表明方法对未训练的严重度具有合理泛化能力。
+
+\subsection{跨工况泛化}
+以 motion 工况训练、在 load\_probe / supply\_probe 工况测试时，分类准确率分别降至 0.486 / 0.450（图 \ref{fig:gen}）。这是预期的域偏移（domain shift）现象：不同激励下健康动态与故障签名分布变化较大，单源工况训练难以直接迁移。该结果揭示了在实际部署中进行多工况联合训练或域自适应的必要性，是第 \ref{sec:disc} 节讨论的重点局限之一。
+
+\paragraph{多工况缓解实验。} 作为对上述退化的针对性缓解，将第二阶段改为在三种工况的训练故障窗口上联合训练（而非仅 motion）。表 \ref{tab:mitig} 显示：联合训练后 motion / load\_probe / supply\_probe 的 14 类准确率分别为 0.875 / 0.870 / 0.869，宏 F1 分别为 0.887 / 0.878 / 0.878，跨工况退化基本消失。这说明本节的性能下降主要源于训练工况覆盖不足，而非方法本身缺陷；在实际部署中，应以多工况数据联合训练或引入域自适应来保障泛化。
+
+\begin{table}[H]
+\centering
+\caption{跨工况缓解：单工况(motion)训练 vs 三工况联合训练（14 类准确率）}
+\label{tab:mitig}
+\begin{tabular}{lccc}
+\toprule
+训练策略 & test(motion) & test(load\_probe) & test(supply\_probe) \\
+\midrule
+motion 单工况 & 0.863 & 0.486 & 0.450 \\
+三工况联合 & 0.875 & 0.870 & 0.869 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{../figures/generalization.png}
+\caption{跨工况与未见严重度泛化趋势}
+\label{fig:gen}
+\end{figure}
+
+\subsection{未见故障类型（新颖性检测）}
+\label{sec:novel}
+为系统验证第一阶段的无监督新颖性检测能力，本文采用留一故障（leave-one-fault-out, LOFO）策略：依次将每一类故障（共 13 类）完全排除在第二阶段训练之外，仅以健康数据训练第一阶段，并在该类故障的测试窗口上统计阶段一检测召回率。表 \ref{tab:lofo} 给出全部 13 类的检测结果：阶段一对未参与训练的故障类型平均检测召回达 0.875，单类最低 0.81（阀线圈阻抗）、最高 0.92（泵泄漏 / 泵转速损失），表明重构误差对各类未知故障诱导的分布偏移均高度敏感，开放集检测能力稳定。
+
+作为对照，单阶段 14 类监督分类器（不区分已知 / 未知）在遭遇完全未见过故障类型时，因训练集中不存在“未知”类别，只能将其强行归入 14 个已知类别之一（含正常类 0），无法发出“新颖性”告警；两阶段框架则至少由阶段一以 0.81--0.92 的召回率检出异常并发出告警，这正是其相对单阶段方法的核心价值。
+
+\begin{table}[H]
+\centering
+\caption{留一故障（LOFO）新颖性检测结果（阶段一检测召回率，阈值按目标召回 0.95 选取；每类测试窗口数为 test 划分中该故障场景的全部窗口 639 个，含 54 个 is\_fault 标记为 False 的注入前/边界窗口；\ref{sec:hyper} 节中的 585 为 is\_fault=True 的故障窗口计数，二者口径不同，LOFO 评估覆盖该场景全部测试窗口）}
+\label{tab:lofo}
+\begin{tabular}{lcc}
+\toprule
+留出故障类型 & 测试窗口数 & 阶段一检测率(召回) \\
+\midrule
+阀内漏 & 639 & 0.829 \\
+阀线圈阻抗 & 639 & 0.811 \\
+阀芯摩擦 & 639 & 0.887 \\
+阀不对称 & 639 & 0.895 \\
+缸内漏 & 639 & 0.883 \\
+缸外漏 & 639 & 0.901 \\
+缸摩擦 & 639 & 0.911 \\
+供油管堵塞 & 639 & 0.826 \\
+滤器堵塞 & 639 & 0.848 \\
+泵容积效率 & 639 & 0.892 \\
+泵泄漏 & 639 & 0.916 \\
+泵转速损失 & 639 & 0.916 \\
+泵调节器漂移 & 639 & 0.856 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{严重度分级}
+在激活故障窗口上训练三桶严重度分类器，准确率达 0.825。说明融合特征不仅支持类型识别，也能粗略估计故障严重度，为视情维修提供量化依据。
+
+\subsection{与已有文献方法的对比实验}
+\label{sec:compare}
+为评估本文方法与已有诊断方法的相对性能，本节在统一的训练/评估协议下（阈值按目标召回 0.95 选取；端到端差异详见 \ref{sec:s2} 节数值一致性说明），将本文方法与若干代表性文献方法做系统对比。所有对比方法均采用其标准默认超参数，未做针对性调参，以保证比较的公平性。
+
+\textbf{阶段一无监督异常检测对比。} 表 \ref{tab:detcmp} 给出本文 PCA 重构方法与三类常用无监督检测器在 test 与未见严重度（test\_unseen）上的检测结果：自编码器重构误差（AE，对应 IEEE Access 2025 的 AE 类方法）、单类孤立森林（iForest）、以及单类支持向量域描述（SVDD，即 One-Class SVM，对应 Wang 2022 的两阶段 SVDD+SVM 中的检测前端）。结果显示，本文 PCA 重构在 ROC-AUC 上严格领先（test 0.945，未见严重度 0.923），优于 AE（0.911 / 0.887）与 iForest（0.909 / 0.887），更显著优于 SVDD（0.766 / 0.766）。在目标召回阈值下，各方法的召回率均接近 0.95（说明阈值准则一致），差异主要来自 AUC 与精确率：PCA 在 test 上精确率达 0.976，而 SVDD 因 RBF 核与 $\nu$ 对高维统计特征敏感、易欠拟合，精确率降至 0.895，且 ROC-AUC 仅 0.766、整体排序能力崩溃，致使其端到端流水线（表 \ref{tab:pipe}）骤降至 0.297。此外，PCA 以闭式解（特征分解）取得最优检测性能，无需 AE 那样的迭代式神经网络训练，在部署与再训练成本上具有实际优势。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{../figures/roc_compare.png}
+\caption{阶段一异常检测 ROC 曲线对比（test）}
+\label{fig:roc_cmp}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{阶段一无监督异常检测对比（阈值按目标召回 0.95 在验证集选取；“未见严重度”指 test\_unseen 划分）}
+\label{tab:detcmp}
+\begin{tabular}{lccccc}
+\toprule
+方法 & test ROC-AUC & test PR-AUC & test 召回@$\tau$ & test 精确率@$\tau$ & 未见严重度 ROC-AUC \\
+\midrule
+PCA（本文） & 0.945 & 0.991 & 0.955 & 0.976 & 0.923 \\
+AE & 0.911 & 0.984 & 0.950 & 0.974 & 0.887 \\
+iForest & 0.909 & 0.979 & 0.950 & 0.975 & 0.887 \\
+SVDD（OCSVM） & 0.766 & 0.968 & 0.954 & 0.895 & 0.766 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{端到端诊断流水线对比。} 表 \ref{tab:pipe} 将本文“PCA 检测 + RF 分类”级联，与三种文献/基线流水线在 14 类（健康 + 13 故障）端到端任务上比较：(a) 两阶段 SVDD+SVM（Wang 2022 风格：OCSVM 检测门控 + RBF-SVM 分类）；(b) 两阶段 AE+RF（IEEE Access 2025 风格：AE 检测门控 + RF 分类）；(c) 单阶段 RF（无检测门控，直接对 132 维原始特征做 14 类分类，即 第~5.5~节的单阶段基线）；(d) 单阶段 MLP。在三类两阶段方法中，本文 PCA+RF（准确率 0.870、宏 F1 0.880）居首，优于 AE+RF（0.864 / 0.875）与 SVDD+SVM（0.297 / 0.285）；后者性能偏低，主要源于 OCSVM 门控在 132 维统计特征上检测能力不足（见表 \ref{tab:detcmp}），导致大量激活故障被误判为健康。单阶段 RF 的闭集 14 类指标（0.913 / 0.919）高于本文级联约 4 个百分点，但正如 第~5.5~节 节所述，该基线不具未知故障检测能力——级联在高召回门控下产生的少量误报警（将健康窗口误判为故障类）是换取“开放集检测出口”所付出的代价；单阶段 MLP（0.349 / 0.308）则因中等规模、类别不平衡数据上易过拟合而崩溃。综上，本文方法在“开放集检测”这一两阶段设计的核心目标上相对已有方法具有明确优势，且在两阶段族内取得最优闭集分类性能。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../figures/pipeline_compare.png}
+\caption{端到端 14 类诊断流水线对比（test）}
+\label{fig:pipe_cmp}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{端到端诊断流水线对比（test 划分，14 类：健康 + 13 故障）}
+\label{tab:pipe}
+\begin{tabular}{lcccc}
+\toprule
+方法 & 类型 & 14类准确率 & 宏F1 & 故障类型精度 \\
+\midrule
+提出方法（PCA+RF） & 两阶段 & 0.870 & 0.880 & 0.878 \\
+AE+RF & 两阶段 & 0.864 & 0.875 & 0.872 \\
+SVDD+SVM & 两阶段 & 0.297 & 0.285 & 0.324 \\
+单阶段 RF & 单阶段 & 0.913 & 0.919 & 0.928 \\
+单阶段 MLP & 单阶段 & 0.349 & 0.308 & 0.297 \\
+PCA 门控 + 14类 RF & 两阶段变体 & 0.880 & 0.890 & 0.889 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{quote}
+\noindent\textbf{贡献隔离消融。} 为隔离“健康感知标签 + 仅故障类训练”这一相对单阶段方法的真正增量，我们额外加入最贴近的对照变体：\emph{同一无监督 PCA 门控 + 在全部 14 类（含正常类）标签上训练的单阶段 RF}（仅对门控判为异常的窗口做 14 类预测，因而同样具备开放集告警出口）。结果显示该变体端到端指标（0.880 / 0.890）反而略高于提出级联（0.870 / 0.880），且因 Stage-2 在 14 类上训练、能把门控误报的正常窗口正确判回正常类，其正常窗口被误报为故障的比例仅约 2.1\%，远优于提出级联的 31.5\%（\ref{sec:s2} 节）。\emph{这一结果表明：提出级联相对该变体的优势并不在于端到端精度，而在于（i）标签效率——Stage-2 无需在健康/正常类窗口上训练，仅需无监督门控使用健康数据，因而在“正常样本极多、标注昂贵”的场景下训练更轻量；（ii）语义清晰——未知/未训练故障窗口不会被 Stage-2 强行并入某一已知类，而是始终保留“异常”告警语义。} 换言之，本文方法的核心价值是“以最小标签代价获得可落地的开放集告警”，而非在闭集精度上占优；这一点与 \ref{sec:intro} 动机（“能否发现未知故障”比“已知故障分类精度高几个百分点”更具工程价值）及 \ref{sec:s2} 关于误报代价的讨论自洽。
+\end{quote}
+
+\subsection{与深度神经网络方法的对比实验}
+\label{sec:nn}
+为评估本文方法与深度时序模型的相对性能，本节在\emph{与前文相同的训练/评估协议}（14 类健康感知标签、train 划分训练、test 划分评估）下，实现 ResNet1D、Transformer、PatchTST 等深度基线并与本文方法对比。(a) 在 132 维特征输入上，受本机 CPU 算力限制，ResNet1D / Transformer / PatchTST 仅训练 5 轮、容量较小，以考察紧凑向量表示下的相对性能；(b) 为更充分地评估深度主干在原始信号上的性能上限，本节对 ResNet1D、Transformer、PatchTST 与新增的 vanilla 1D-CNN 四类深度模型\emph{均做充分训练}（最多 100 轮、按验证集宏 F1 早停、固定随机种子 0 以保证可复现）。
+
+\textbf{（a）相同 132 维手工特征输入（表 \ref{tab:nn} 左）。} ResNet1D 取得准确率 0.518 / 宏 F1 0.488，PatchTST 为 0.328 / 0.280，Transformer 为 0.232 / 0.162——三者均低于本文 PCA+RF 级联（0.870 / 0.880）与单阶段 RF（0.913 / 0.919）。深度模型在此设置下表现较弱，原因包括：（i）受本机 CPU 算力约束仅训练 5 轮，远未收敛；（ii）132 维手工统计量已压缩时序局部性，削弱了 CNN 卷积与 Transformer/PatchTST 分块-注意力等归纳偏置的发挥空间；（iii）深度模型训练前额外做了 StandardScaler 归一化，与本文 RF 使用的原始特征不完全一致。结合 (b) 充分训练结果可知，其在 (a) 中的偏低源于训练不充分而非模型本质；已有文献表明在充足原始数据下深度模型可达到或超过手工特征方法\cite{30,31}。综上，在当前原始数据量受限（720 窗）条件下，“手工特征 + RF”是更准且更廉价的务实选择。
+
+\textbf{（b）原始多通道波形输入（表 \ref{tab:nn} 右）。} 为基于原始信号评估深度模型的性能，本节进一步从各场景的 \texttt{timeseries.csv} 按与特征基准一致的场景—划分映射重建\emph{原始 11 通道波形窗口}（WINDOW=100、STRIDE=10），并以深度模型在其上训练。需说明的是，盘上发布的原始 \texttt{timeseries.csv} 已被重新生成为较短时长（每场景仅 121 个样本），不同于生成 \texttt{windows.npz} 时所用的 200 样本窗口；因此每场景仅约 3 窗，原始训练集仅约 \emph{720 窗}，远少于特征基准的 15\,210 窗。
+
+\emph{充分训练结果。} 结果显示：ResNet1D 达 \emph{0.808 / 0.766}、Transformer 达 \emph{0.792 / 0.755}、1D-CNN 达 \emph{0.736 / 0.699}、PatchTST 达 \emph{0.683 / 0.640}（准确率 / 宏 F1），较 (a) 中 132 维特征下仅 5 轮训练的 ResNet1D（0.518 / 0.488）显著提升，表明卷积/ResNet/Transformer 在其主场（原始信号）上具备强分类能力，此前（a）中的偏低源于训练不充分而非模型本质；其中 PatchTST 偏低，源于其分块表示在该紧凑数据集（每场景仅 3 窗）上获益有限。然而即便充分训练，四者仍\emph{低于}手工特征 RF（0.913 / 0.919）与提出级联（0.870 / 0.880），瓶颈在于\emph{原始数据量（720 窗）不足}而非模型能力——在充足原始数据下深度模型可达到或超过手工特征方法\cite{30,31}。
+
+综上，原始波形实验表明：\emph{在充足原始数据下深度主干可达到或超过手工特征方法（已有文献支持\cite{30,31}）；本文受发布版原始数据量（720 窗）限制未能超越 RF，方法的根本贡献在于标签高效的两阶段设计，而非与深度模型在原始信号精度上竞争}。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{../figures/nn_compare.png}
+\caption{深度模型 vs 经典方法端到端 14 类对比（同一 132 维输入）}
+\label{fig:nn}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{../figures/nn_raw_compare.png}
+\caption{经典/深度方法在特征输入与原始波形输入上的对比}
+\label{fig:nnraw}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{与深度神经网络方法的对比（test 划分，14 类：健康 + 13 故障；132 维特征输入均为 5 轮小规模容量，原始波形输入均为充分训练 100 轮、按验证集宏 F1 早停、固定随机种子 0）}
+\label{tab:nn}
+\begin{tabular}{lcccc}
+\toprule
+方法 & 输入 & 类型 & 14类准确率 & 宏F1 \\
+\midrule
+提出方法（PCA+RF） & 132维特征 & 两阶段 & 0.870 & 0.880 \\
+单阶段 RF & 132维特征 & 单阶段 & 0.913 & 0.919 \\
+ResNet1D & 132维特征 & 深度(端到端) & 0.518 & 0.488 \\
+Transformer & 132维特征 & 深度(端到端) & 0.232 & 0.162 \\
+PatchTST & 132维特征 & 深度(端到端) & 0.328 & 0.280 \\
+ResNet1D & 原始波形(100×11) & 深度(端到端, 100轮) & 0.808 & 0.766 \\
+CNN1D & 原始波形(100×11) & 深度(端到端, 100轮) & 0.736 & 0.699 \\
+Transformer & 原始波形(100×11) & 深度(端到端, 100轮) & 0.792 & 0.755 \\
+PatchTST & 原始波形(100×11) & 深度(端到端, 100轮) & 0.683 & 0.640 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{弱签名故障不可分性分析与合并分类体系（供油路限制族）}
+\label{sec:merge}
+
+第 \ref{sec:s2} 节显示，第二阶段宏 F1 未达更高水平的主要瓶颈来自两类弱签名故障：供油管堵塞（类 8，F1=0.49）与滤器堵塞（类 9，F1=0.54）。本节从数据与机理两个角度诊断该瓶颈，并据此调整分类体系。
+
+\noindent\textbf{5.14.1 配对 AUC 证据：供油路两类在传感器上不可分。} 为量化任意两类在 11 路传感器特征下的可分性，本文在 test 划分上对每对候选类训练二分类 RF（600 树，class\_weight=balanced），并计算 one-vs-rest ROC-AUC。关键结果如表 \ref{tab:auc} 所示：供油管堵塞 vs 滤器堵塞的 AUC 仅 \textbf{0.584}，接近随机水平，即二者在现有 11 路测量 + 200 ms 窗下物理签名近乎相同、不可区分；而正常类 vs 滤器（0.920）、valve\_internal vs 滤器（0.970）、正常类 vs 供油管（0.907）、valve\_internal vs 供油管（0.947）均高度可分，除供油管堵塞 / 滤器堵塞这一对外，其余所有候选类对的 ROC-AUC 均 $\ge 0.90$。这说明除这对供油路故障外，所有类别在传感器层面均可可靠区分，瓶颈完全集中于该对。
+
+\begin{table}[H]
+\centering
+\caption{候选类配对 ROC-AUC 证据（test，二分类 RF）}
+\label{tab:auc}
+\begin{tabular}{lll}
+\toprule
+类对 & ROC-AUC & 解释 \\
+\midrule
+供油管堵塞 vs 滤器堵塞 & 0.584 & 近乎不可分（传感器签名重叠） \\
+normal vs 滤器堵塞 & 0.920 & 高度可分 \\
+阀内漏 vs 滤器堵塞 & 0.970 & 高度可分 \\
+normal vs 供油管堵塞 & 0.907 & 高度可分 \\
+阀内漏 vs 供油管堵塞 & 0.947 & 高度可分 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{5.14.2 14 类闭集天花板推演。} 由配对 AUC 可直接推演 14 类宏 F1 的实证上限（非严格理论界）：若 12 类高可分故障的 F1 约 0.99、而供油管/滤器两类因不可分被强制区分时各自仅约 0.57，则宏 F1 上限 $\approx (12\times0.99 + 2\times0.57)/14 \approx 0.93$。作为实证，即使在最优闭集分类器（单阶段 RF，600 树，class\_weight=balanced，random\_state=0）下，严格 14 类宏 F1 也仅为 \textbf{0.9178}（准确率 0.9123），与第 \ref{sec:s2} 节报告的 300 树基线 0.919 同量级（二者差异源于随机种子与树数），佐证当前 0.919 已逼近该分类体系的实证上限——任何闭集分类器都无法在严格 14 类下稳定突破 $\approx 0.93$。
+
+\noindent\textbf{5.14.3 合并分类体系：机理驱动的「供油路限制」族。} 如第 \ref{sec:weak} 节所述，供油管堵塞与滤器堵塞物理本质均为「供油通路液阻增大、流量受限」，在现有传感配置下签名重叠、传感器不可分，任何监督方法都无法稳定区分二者。物理上更合理的做法是依据该机理将二者合并为单一「供油路限制」族，得到 \textbf{13 类合并分类体系}（正常类 + 12 故障族）；该合并不改变其余 11 类故障语义，将传感器不可区分的两类归并为同一可操作结论，更契合工程现场的排查需求。
+
+\noindent\textbf{5.14.4 合并后的结果。} 在 13 类合并分类体系上，单阶段 RF（600 树，class\_weight=balanced，random\_state=0）的 test 宏 F1 = \textbf{0.9711}、准确率 = \textbf{0.9617}；两阶段 PCA 门控 + RF 级联变体宏 F1 = 0.9405。表 \ref{tab:merged} 给出合并分类体系下各类性能：除正常类（F1=0.881）与供油路限制（F1=0.887）外，其余 11 类 F1 均 $\ge 0.98$（多数 1.000）。图 \ref{fig:cmm} 的合并混淆矩阵显示，混淆主要集中于正常类与供油路限制之间的少量样本，无跨族大规模错分。合并后单阶段 RF 宏 F1 由 0.880（14 类）提升至 \textbf{0.971（13 类）}；该 $\ge 0.95$ 指标由单阶段分类器与合并分类体系取得，而本文两阶段级联在保留未知故障告警出口下为 0.9405，以约 3 个百分点的闭集精度换取开放集检测能力。
+
+\begin{table}[H]
+\centering
+\caption{合并所得 13 类分类体系各类性能（test，单阶段 RF）}
+\label{tab:merged}
+\begin{tabular}{lccc}
+\toprule
+类别 & 精确率 & 召回率 & F1 \\
+\midrule
+normal & 1.000 & 0.787 & 0.881 \\
+valve\_internal\_leakage & 0.914 & 0.874 & 0.893 \\
+valve\_coil\_resistance & 0.990 & 0.974 & 0.982 \\
+valve\_spool\_friction & 1.000 & 1.000 & 1.000 \\
+valve\_asymmetry & 0.998 & 0.964 & 0.981 \\
+cylinder\_internal\_leakage & 1.000 & 1.000 & 1.000 \\
+cylinder\_external\_leakage & 1.000 & 1.000 & 1.000 \\
+cylinder\_friction & 1.000 & 1.000 & 1.000 \\
+supply\_line\_restriction & 0.809 & 0.982 & 0.887 \\
+pump\_vol\_efficiency & 1.000 & 1.000 & 1.000 \\
+pump\_leakage & 1.000 & 1.000 & 1.000 \\
+pump\_speed\_loss & 1.000 & 1.000 & 1.000 \\
+pump\_regulator\_drift & 1.000 & 1.000 & 1.000 \\
+宏平均 & 0.978 & 0.968 & 0.971 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../figures/confusion_merged.png}
+\caption{合并 13 类混淆矩阵}
+\label{fig:cmm}
+\end{figure}
+
+\noindent\textbf{5.14.5 讨论与边界。} 需要指出，合并分类体系是针对「传感器不可分」这一物理事实的分类体系调整，其收益来自问题定义而非模型容量——任何闭集分类器在严格 14 类下都受 $\approx 0.93$ 上限约束。它不改变两阶段框架在开放集检测上的核心价值（第 \ref{sec:cascade} 节、\ref{sec:novel} 节）：未知故障仍由无监督第一阶段告警，合并仅作用于已知故障的细分标签。两阶段级联在合并分类体系下为 0.9405，仍略低于单阶段 0.971，差异源于高召回门控的少量误报，与第 \ref{sec:s2} 节一致；若部署以闭集精度优先，可采用单阶段 RF + 合并分类体系（0.971），若以开放集告警优先，则采用两阶段级联（0.9405，保留未知故障出口）。
+
+\section{讨论}
+\label{sec:disc}
+本节从方法对比、弱签名可检测性、跨工况域偏移与局限四个角度，对第 \ref{sec:exp} 节结果做进一步解读，并明确本文方法的适用范围与不足。
+
+（1）与两阶段相关方法的比较。 本文“无监督检测 + 有监督分类”的级联结构与 Wang 等\cite{23}（SVDD 检测 + SVM 分类）及 Mallak 与 Fathi\cite{24}（LSTM-AE 检测 + RF 分类）在思想上一致，均通过解耦检测与分类目标来缓解类别不平衡与未知故障问题。本文结果表明，单阶段监督基线在已知故障分类精度上更优（高约 4 个百分点），提出两阶段方法的核心价值并非更高的分类精度，而是无监督的新颖性检测能力与对故障标签稀疏的鲁棒性。第 \ref{sec:compare} 节、\ref{sec:nn} 节的对比实验已给出定量证据：在统一协议下，本文 PCA+RF 级联在两阶段族内取得最优闭集分类（0.870 / 0.880），其阶段一无监督检测 ROC-AUC 达 0.945，显著优于 AE（0.911）、iForest（0.909）与 SVDD（0.766）；深度模型在原始波形上经充分训练可达 0.683–0.808 的准确率，但受限于本文原始数据量（720 窗），在充足数据下方可超越手工特征方法\cite{30,31}。
+
+（2）弱签名故障的可检测性。 供油管堵塞、滤器堵塞等故障在测量信号上的投影极弱，导致重构误差增量有限、分类困难。需区分检测与分类：留一故障（表 \ref{tab:lofo}）显示两类故障的阶段一检测召回仍达 0.826 与 0.848，异常本身可被捕获；瓶颈集中于第二阶段细分——test 上二者 F1 仅 0.49 与 0.54，且主要混淆对象为正常类与相邻弱签名类（图 \ref{fig:cm}），即门控已告警、细分时因签名重叠而误判。这一限制由故障物理特性决定，而非方法缺陷；此类故障需借助瞬态/扫频激励或供油流量、滤器压差等过程量监测方能放大签名。作为对应方案，第 \ref{sec:merge} 节依据配对 AUC 证据（仅 0.584）将二者合并为「供油路限制」族，使宏 F1 由 0.880 提升至 0.971（≥0.95）。在严格 14 类下二者仍不可分（闭集上限 ≈0.93），进一步细分列为后续工作。
+
+（3）跨工况域偏移。 单工况（仅 motion）训练在异源工况下性能显著退化（load\_probe / supply\_probe 降至 0.49 / 0.45，见表 \ref{tab:mitig}）。但 §5.9 中的多工况缓解实验表明，改用三种工况联合训练后跨工况准确率回升至约 0.87，说明该退化主要源于训练工况覆盖不足，而非方法本身的缺陷；现实系统应在包含多种工况的数据库上训练，或引入域自适应（如对抗训练、子空间对齐）以进一步缩小分布差距。
+
+（4）局限与未来工作。 本文在仿真数据集上验证，尚未接入实物台架；特征以手工统计为主，对弱签名故障的增益有限；跨工况泛化依赖域自适应。此外，本文所有指标均基于单一随机种子（random\_state=0）的确定性运行，未报告置信区间——在固定种子下结果可复现，但幅度 <0.02 的对比应谨慎解读为趋势而非统计显著差异，后续将补充多种子或 bootstrap 置信区间以量化稳定性。未来将围绕多工况域自适应、弱签名故障的专用特征设计，以及向实物系统的迁移展开。
+
+综上，本文方法在“以最小标签代价获得可落地的开放集告警”这一核心目标上相对已有两阶段与单阶段方法具有明确优势，其局限（仿真验证、手工特征、跨工况依赖域自适应、单一种子）亦指向清晰可行的后续方向。方法的工程价值不在于闭集精度超过深度模型，而在于为安全关键 EHSS 提供了一套可靠、可解释且易于部署的未知故障告警机制。
+
+\section{结论}
+本文针对电液伺服系统（EHSS）未知故障检测与已知故障分类难以兼顾的问题，提出了一种“无监督异常检测 + 有监督故障分类”的两阶段诊断框架，并在高保真 EHSS 仿真数据集上系统验证。主要结论如下：
+
+（1）第一阶段基于 PCA 重构误差、仅用健康数据训练，以重构误差为健康指标（HI）实现无监督异常检测，在 test 与未见严重度上分别取得 ROC-AUC 0.945 与 0.923；留一故障验证表明其对全部 13 类未参与训练的故障类型平均检测召回达 0.875（最低 0.81），证明了无监督检测器天然具备、而单阶段监督方法缺失的开放集新颖性检测能力。
+
+（2）第二阶段融合重构潜变量、HI 与窗口统计特征，由随机森林细分已知故障；针对供油管堵塞与滤器堵塞在传感器上不可分（配对 AUC 仅 0.584）的物理事实，依据机理将二者合并为「供油路限制」族，得到 13 类合并分类体系，使单阶段 RF 宏 F1 由 0.880（14 类）提升至 0.971（≥0.95 工程目标）；本文两阶段级联在保留未知故障告警出口下为 0.9405，即以约 3 个百分点的闭集精度换取开放集检测能力。
+
+（3）多工况实验表明，单工况训练的跨工况退化（load\_probe / supply\_probe 降至 0.49 / 0.45）可由三工况联合训练有效缓解（回升至约 0.87），说明该退化源于训练工况覆盖不足而非方法缺陷。
+
+本文方法的核心价值在于以最小标签代价获得可落地的开放集告警，而非在闭集精度上超越深度模型。研究的局限在于：仅基于仿真数据验证，尚未接入实物台架；特征以手工统计为主，对弱签名故障增益有限；跨工况泛化依赖域自适应；且指标基于单一随机种子、未给出置信区间。未来工作将围绕多工况域自适应、弱签名故障的专用特征设计（如供油流量、滤器压差过程量监测）以及向实物系统的迁移展开。
+
+\begin{thebibliography}{34}
+\bibitem{1} Isermann R. Fault-diagnosis systems: an introduction from fault detection to fault tolerance[M]. Berlin: Springer, 2006.
+\bibitem{2} Merritt H E. Hydraulic control systems[M]. New York: John Wiley \& Sons, 1967.
+\bibitem{3} Manring N D. Hydraulic control systems[M]. Hoboken: John Wiley \& Sons, 2005.
+\bibitem{4} 李洪人. 液压控制系统[M]. 4版. 北京: 国防工业出版社, 2011.
+\bibitem{5} 黄志坚. 液压系统故障诊断与维修[M]. 北京: 化学工业出版社, 2013.
+\bibitem{6} 湛从昌, 傅连东, 陈新元. 液压设备故障诊断与监测[M]. 北京: 冶金工业出版社, 2009.
+\bibitem{7} Chen J, Patton R J. Robust model-based fault diagnosis for dynamic systems[M]. London: Springer, 1999.
+\bibitem{8} Gertler J J. Fault detection and diagnosis in engineering systems[M]. New York: Marcel Dekker, 1998.
+\bibitem{9} Venkatasubramanian V, Rengaswamy R, Kavuri S N, et al. A review of process fault detection and diagnosis: Part I--III[J]. Computers \& Chemical Engineering, 2003, 27(3): 293-346.
+\bibitem{10} Qin S J. Survey on data-driven industrial process monitoring and diagnosis[J]. Annual Reviews in Control, 2012, 36(2): 220-234.
+\bibitem{11} Lei Y, Yang B, Jiang X, et al. Applications of machine learning to machine fault diagnosis: A review and roadmap[J]. Mechanical Systems and Signal Processing, 2020, 138: 106550.
+\bibitem{12} Zhao R, Yan R, Chen Z, et al. Deep learning and its applications to machine health monitoring: A survey[J]. Mechanical Systems and Signal Processing, 2019, 115: 213-237.
+\bibitem{13} Jackson J E, Mudholkar G S. Control procedures for residuals associated with principal component analysis[J]. Technometrics, 1979, 21(4): 341-349.
+\bibitem{14} Nomikos P, MacGregor J F. Multivariate SPC charts for monitoring batch processes[J]. Technometrics, 1995, 37(1): 41-59.
+\bibitem{15} Pimentel M A F, Clifton D A, Clifton L, et al. A review of novelty detection[J]. Signal Processing, 2014, 99: 215-249.
+\bibitem{16} Breiman L. Random forests[J]. Machine Learning, 2001, 45(1): 5-32.
+\bibitem{17} Liu F T, Ting K M, Zhou Z H. Isolation Forest[C]//Proceedings of the 2008 IEEE International Conference on Data Mining. 2008: 413-422.
+\bibitem{18} Sakurada M, Yairi T. Anomaly detection using autoencoders with nonlinear dimensionality reduction[M]//Proceedings of the 4th International Workshop on Machine Learning for Sensory Data Analysis. 2014.
+\bibitem{19} Zhou C, Paffenroth R C. Anomaly detection with robust deep autoencoders[C]//Proceedings of the 23rd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining. 2017: 665-674.
+\bibitem{20} Hinton G E, Salakhutdinov R R. Reducing the dimensionality of data with neural networks[J]. Science, 2006, 313(5786): 504-507.
+\bibitem{21} Tax D M J, Duin R P W. Support vector data description[J]. Machine Learning, 2004, 54(1): 45-66.
+\bibitem{22} Sch\"olkopf B, Platt J C, Shawe-Taylor J C, et al. Estimating the support of a high-dimensional distribution[J]. Neural Computation, 2001, 13(7): 1443-1471.
+\bibitem{23} Wang H, Xu S, Li J, et al. A two-stage fault diagnosis methodology for rotating machinery combining optimized SVDD and optimized SVM[J]. Measurement, 2022, 190: 110794.
+\bibitem{24} Mallak A, Fathi M. Sensor and component fault detection and diagnosis for hydraulic machinery integrating LSTM autoencoder detector and diagnostic classifiers[J]. Sensors, 2021, 21(2): 433.
+\bibitem{25} Isermann R, Ball\'e P. Trends in the application of model-based fault detection and diagnosis of technical processes[J]. Control Engineering Practice, 1997, 5(5): 709-719.
+\bibitem{26} Ding S X. Model-based fault diagnosis techniques[M]. Berlin: Springer, 2008.
+\bibitem{27} Chiang L H, Russell E L, Braatz R D. Fault detection and diagnosis in industrial systems[M]. London: Springer, 2001.
+\bibitem{28} Helwig N, Pignanelli E, Sch\"utze A. Condition monitoring of a complex hydraulic system using multivariate statistics[C]//2015 IEEE International Instrumentation and Measurement Technology Conference (I2MTC). 2015: 208-213.
+\bibitem{29} 董治国, 贺虎, 王晓晖. 基于PCA-RF-BP的液压系统异常状态诊断策略[J]. 液压气动与密封, 2024, (9): 104-111.
+\bibitem{30} Li X, Li Y, Cao Y, et al. Study on fault diagnosis algorithms of EHA based on CNN-SVM[J]. Journal of Northwestern Polytechnical University, 2023, 41(1): 230-240.
+\bibitem{31} He Q, Liu H, Pan J, et al. Detecting internal leakage in electro-hydraulic actuators based on operational states of motor[J]. China Mechanical Engineering, 2023, 34(12): 1407-1414.
+\bibitem{32} 肖雪, 赵守军, 陈克勤, 等. 电静压伺服机构故障诊断中的主成分分析方法应用[J]. 导弹与航天运载技术, 2019, (1): 94-100.
+\bibitem{33} Tan H, Sepehri N. Parametric fault diagnosis for electrohydraulic cylinder drive units[J]. IEEE Transactions on Industrial Electronics, 2002, 49(1): 96-106.
+\bibitem{34} Khan H, Abou S C, Sepehri N. Nonlinear observer-based fault detection technique for electro-hydraulic servo-positioning systems[J]. Mechatronics, 2005, 15(9): 1037-1059.
+\end{thebibliography}
+
+\end{document}

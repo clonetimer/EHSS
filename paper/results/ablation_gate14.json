@@ -1,0 +1,15 @@
+{
+  "PCA_gate_14class_RF": {
+    "accuracy": 0.8798122065727699,
+    "macro_f1": 0.8896296729399676,
+    "fault13_acc": 0.8887573964497042,
+    "normal_precision_among_gated": 0.0,
+    "gate_recall_on_normal_false_alarm": 0.020892018779342724,
+    "elapsed_sec": 8.4
+  },
+  "Proposed(PCA+RF)_reference": {
+    "accuracy": 0.8704225352112676,
+    "macro_f1": 0.8799474381492668,
+    "fault13_acc": 0.8782380013149244
+  }
+}

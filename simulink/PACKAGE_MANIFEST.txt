@@ -1,0 +1,31 @@
+EHSS Simulink / Simscape Fluids package manifest
+Revision: R2025b-contract-v17
+
+Core model generation
+- build_simscape_fluids_tl_model.m — full Thermal Liquid EHSS model builder
+- ehss_simscape_tl_parameters.m — model and fluid parameters
+- check_simscape_fluids_environment.m — product/license/library/API environment check
+- ehss_find_simscape_library_block.m — block resolver
+
+R2025b exact component protocol
+- ehss_r2025b_component_contract.m — exact captured parameter, enum, component-path, and port protocol
+- ehss_apply_r2025b_exact_config.m — production parameter writer; no localized-prompt fuzzy matching
+- ehss_validate_tl_property_tables.m — pre-mutation M-by-N table-shape and value guard
+- self_test_ehss_tl_property_tables.m — positive/negative guard self-test
+- ehss_verify_r2025b_model_contracts.m — aggregated pre/post exact contract verifier
+- run_ehss_r2025b_component_smoke_tests.m — ten isolated base/component harness update tests
+- run_ehss_r2025b_component_smoke_tests_d5.m — explicit D5 entry point
+- R2025b部件协议基线.md — snapshot evidence and compact mapping
+- V17_PATCH_README.txt — installation and evidence-gate instructions
+- V17_CHANGELOG.md — D4 evidence, root cause, correction, and acceptance gate
+- install_ehss_v17_patch.m — flat patch installer with path/revision checks
+
+Diagnostics and validation
+- inspect_simscape_tl_block_parameters.m — detailed block parameter/port inspection
+- validate_simscape_fluids_model.m — generated model validation
+- run_ehss_cross_validation.m — reduced/high-fidelity cross-validation
+- quick_start_cross_validation.m — cross-validation entry point
+
+Other package files retain the nonlinear reduced models, shared scenarios,
+validation utilities, documentation, and packaging helpers from the prior
+baseline.

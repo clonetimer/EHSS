@@ -1,0 +1,53 @@
+{
+  "deep_models": {
+    "ResNet1D": {
+      "accuracy": 0.5177230046948357,
+      "macro_f1": 0.4881571783423969,
+      "fault13_acc": 0.48520710059171596,
+      "train_sec": 180.7
+    },
+    "Transformer": {
+      "accuracy": 0.231924882629108,
+      "macro_f1": 0.1622891571516569,
+      "fault13_acc": 0.16489151873767258,
+      "train_sec": 207.9
+    },
+    "PatchTST": {
+      "accuracy": 0.32828638497652585,
+      "macro_f1": 0.28012741835301624,
+      "fault13_acc": 0.2725838264299803,
+      "train_sec": 18.5
+    }
+  },
+  "consolidated": {
+    "Proposed(PCA+RF)": {
+      "accuracy": 0.8704225352112676,
+      "macro_f1": 0.8799474381492668,
+      "fault13_acc": 0.8782380013149244
+    },
+    "Single-stage RF": {
+      "accuracy": 0.9131455399061033,
+      "macro_f1": 0.9185632482241968,
+      "fault13_acc": 0.928336620644313
+    },
+    "ResNet1D": {
+      "accuracy": 0.5177230046948357,
+      "macro_f1": 0.4881571783423969,
+      "fault13_acc": 0.48520710059171596,
+      "train_sec": 180.7
+    },
+    "Transformer": {
+      "accuracy": 0.231924882629108,
+      "macro_f1": 0.1622891571516569,
+      "fault13_acc": 0.16489151873767258,
+      "train_sec": 207.9
+    },
+    "PatchTST": {
+      "accuracy": 0.32828638497652585,
+      "macro_f1": 0.28012741835301624,
+      "fault13_acc": 0.2725838264299803,
+      "train_sec": 18.5
+    }
+  },
+  "elapsed_sec": 1.6
+}

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/ehss/diagnosis-dataset-1.3.schema.json",
+  "title": "EHSS diagnosis scenario metadata",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version", "model_version", "parameter_profile", "experiment_id",
+    "scenario_id", "split", "seed", "faults", "sensors", "sample_count", "finite"
+  ],
+  "properties": {
+    "schema_version": {"const": "ehss-diagnosis-dataset/1.3"},
+    "model_version": {"type": "string"},
+    "parameter_profile": {
+      "type": "string",
+      "enum": ["simscape_compatible", "diagnosis_extended", "custom"]
+    },
+    "experiment_id": {"type": "string", "minLength": 1},
+    "scenario_id": {"type": "string", "minLength": 1},
+    "split": {"enum": ["train", "validation", "test", "identifiability"]},
+    "seed": {"type": "integer", "minimum": 0},
+    "sample_count": {"type": "integer", "minimum": 1},
+    "finite": {"type": "boolean"},
+    "faults": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "id", "target", "mode", "profile", "start_time_s",
+          "end_time_s", "severity", "value"
+        ],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "target": {"type": "string", "minLength": 1},
+          "mode": {"type": "string", "minLength": 1},
+          "profile": {"enum": ["step", "ramp", "exponential", "pulse", "intermittent"]},
+          "start_time_s": {"type": "number", "minimum": 0},
+          "end_time_s": {"type": "number"},
+          "severity": {"type": "number", "minimum": 0, "maximum": 1},
+          "value": {"type": "number"}
+        }
+      }
+    },
+    "sensors": {
+      "type": "array",
+      "minItems": 11,
+      "maxItems": 11,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "channel", "bias", "scale", "noise_std", "sample_period_s", "delay_s",
+          "quantization_step", "dropout_probability", "dropout_hold_last"
+        ],
+        "properties": {
+          "channel": {
+            "enum": [
+              "position", "velocity", "pressure_a", "pressure_b",
+              "temperature_a", "temperature_b", "supply_pressure", "supply_flow",
+              "valve_spool", "valve_current", "pump_speed"
+            ]
+          },
+          "bias": {"type": "number"},
+          "scale": {"type": "number"},
+          "noise_std": {"type": "number", "minimum": 0},
+          "sample_period_s": {"type": "number", "minimum": 0},
+          "delay_s": {"type": "number", "minimum": 0},
+          "quantization_step": {"type": "number", "minimum": 0},
+          "dropout_probability": {"type": "number", "minimum": 0, "maximum": 1},
+          "dropout_hold_last": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}
