@@ -46,6 +46,7 @@ inline double bandlimited_value(double t, std::uint64_t seed, double norm) noexc
     for (int i = 0; i < 4; ++i) s += a[i] * std::sin(2.0 * ehss::kPi * f[i] * t + hash_phase(seed, i));
     return norm * (s / 2.5);
 }
+double step_value(double t, double event_time, double before, double after) noexcept;
 double command_profile_value(const NetworkParameters& p, double t) noexcept {
     const double bias = p.command_before_m;
     const double t0 = p.command_step_time_s;

@@ -20,7 +20,17 @@ jobs:
           set -euo pipefail
           mkdir -p evidence-r1
           git rev-parse HEAD | tee evidence-r1/checkout.txt
-          git diff --exit-code 3c39dd6ce39c7fab849261a6132d56e7b6160142 -- CMakeLists.txt src include
+          git diff --exit-code 3c39dd6ce39c7fab849261a6132d56e7b6160142 -- CMakeLists.txt include src ':!src/tl_network.cpp'
+          git diff 3c39dd6ce39c7fab849261a6132d56e7b6160142 -- src/tl_network.cpp | tee evidence-r1/source-compile-repair.patch
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          before = subprocess.check_output(['git','show','3c39dd6ce39c7fab849261a6132d56e7b6160142:src/tl_network.cpp'])
+          marker = b'double command_profile_value(const NetworkParameters& p, double t) noexcept {'
+          assert before.count(marker) == 1
+          expected = before.replace(marker,b'double step_value(double t, double event_time, double before, double after) noexcept;\n'+marker)
+          assert Path('src/tl_network.cpp').read_bytes() == expected, 'unexpected source change'
+          PY
           git rev-parse 3c39dd6ce39c7fab849261a6132d56e7b6160142 | tee evidence-r1/core-revision.txt
           cmake -S . -B build-r1 -DCMAKE_BUILD_TYPE=Release -DEHSS_BUILD_TESTS=OFF -DEHSS_BUILD_BENCHMARK=OFF -DEHSS_BUILD_SHARED=OFF 2>&1 | tee evidence-r1/configure.log
           cmake --build build-r1 --target ehss_core -j2 2>&1 | tee evidence-r1/build.log
