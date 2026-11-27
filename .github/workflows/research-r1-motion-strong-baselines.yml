@@ -1,0 +1,51 @@
+name: R1 motion strong baselines
+on:
+  push:
+    branches: ['research/r1-motion-strong-baselines']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baselines:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      NUMBA_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ehss-r1-motion-development-data
+          run-id: 46012918762
+          github-token: ${{ github.token }}
+          path: motion-data
+      - uses: actions/download-artifact@v4
+        with:
+          name: ehss-r1-motion-evidence
+          run-id: 46012918762
+          github-token: ${{ github.token }}
+          path: motion-evidence
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned public dependencies
+        run: |
+          mkdir -p baseline-evidence
+          python -m pip install 'numpy==2.2.6' 'scipy==1.15.3' 'scikit-learn==1.6.1' 'pandas==2.2.3' 'numba==0.61.2' 'aeon==1.3.0' 'flaml[automl]==2.3.6' 2>&1 | tee baseline-evidence/install.log
+          python -m pip freeze > baseline-evidence/pip-freeze.txt
+      - name: Reuse native development artifact and compare
+        run: |
+          set -o pipefail
+          python research/r1/strong_baselines.py 2>&1 | tee baseline-evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-motion-strong-baseline-evidence
+          path: baseline-evidence/
+          if-no-files-found: error
+          retention-days: 14
