@@ -1,0 +1,118 @@
+name: R1 E4 native spacecraft grouped wheel diagnosis
+on:
+  push:
+    branches: ['research/r1-e4-native-wheel']
+    paths: ['research/r1/e4_generate.py','research/r1/e4_evaluate.py','.github/workflows/research-r1-e4-native-wheel.yml']
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: [0,1,2,3,4,5,6,7]
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      NUMBA_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clonetimer/SatAgentSimulation
+          ref: 1dc347c09fd84731aa936b84b467b3c3935fd1dd
+          path: sat-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install same upstream Basilisk as SatAgent native CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p generation-evidence
+          git -C sat-source rev-parse HEAD | tee generation-evidence/sat-revision.txt
+          test "$(git -C sat-source rev-parse HEAD)" = 1dc347c09fd84731aa936b84b467b3c3935fd1dd
+          python -m pip install "bsk==2.11.0" "sgp4==2.25" "colorama==0.4.6" "numpy==2.3.5" "pydantic==2.13.4" "jsonschema==4.26.0" "PyYAML==6.0.3" "joblib==1.5.3" "scikit-learn==1.9.0" "psutil==7.2.2" "numba==0.63.1" "fastapi==0.139.2" "starlette==1.3.1" "httpx==0.28.1" 2>&1 | tee generation-evidence/install.log
+          python -m pip freeze > generation-evidence/pip-freeze.txt
+      - name: Execute native whole-spacecraft adapter and whitelist observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/sat-source/src:$PWD/sat-source/scripts:$PWD/sat-source"
+          cd sat-source
+          python ../research/r1/e4_generate.py ${{ matrix.shard }} ../observable-data 2>&1 | tee ../generation-evidence/generation.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-e4-generation-evidence-${{ matrix.shard }}
+          path: generation-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: r1-e4-observable-${{ matrix.shard }}
+          path: observable-data/
+          if-no-files-found: error
+          retention-days: 14
+  compare:
+    needs: generate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      NUMBA_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: r1-e4-observable-*
+          path: data
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install fixed research evaluation dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          python -m pip install 'numpy==2.2.6' 'scipy==1.15.3' 'scikit-learn==1.6.1' 'pandas==2.2.3' 'numba==0.61.2' 'aeon==1.3.0' 'flaml[automl]==2.3.6' 2>&1 | tee results/install.log
+          python -m pip freeze > results/pip-freeze.txt
+          lscpu > results/cpu.txt
+      - name: Frozen equal observation resource-ceiling comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'method,exit_code\n' > results/exit_codes.csv
+          for method in raw physics flaml rocket; do
+            set +e
+            /usr/bin/time -v timeout --kill-after=5s 90s python research/r1/e4_evaluate.py data results "$method" > "results/$method.log" 2>&1
+            rc=$?
+            set -e
+            printf '%s,%s\n' "$method" "$rc" >> results/exit_codes.csv
+            tail -n 25 "results/$method.log"
+          done
+          cat results/exit_codes.csv
+          python - <<'PY'
+          import csv
+          with open('results/exit_codes.csv') as f:
+              assert all(r['exit_code']=='0' for r in csv.DictReader(f)), 'retain failed methods'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-e4-comparison
+          path: results/
+          if-no-files-found: error
+          retention-days: 14
