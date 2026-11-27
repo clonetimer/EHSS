@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           /usr/bin/time -p ./build-r1/ehss_source_campaign ehss-motion-source motion 2>&1 | tee evidence-r1/campaign.log
-          cp ehss-motion-source/dataset_manifest.json ehss-motion-source/scenario_index.csv evidence-r1/
+          cp ehss-motion-source/dataset_manifest.json ehss-motion-source/scenario_index.csv ehss-motion-source/r1_seed_map.csv evidence-r1/
           find ehss-motion-source -type f -print0 | sort -z | xargs -0 sha256sum > evidence-r1/dataset.sha256
       - name: Upload generation evidence
         if: always()
