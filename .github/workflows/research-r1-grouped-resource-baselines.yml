@@ -1,0 +1,70 @@
+name: R1 CHG002 resource ceiling baseline
+on:
+  push:
+    branches: ['research/r1-grouped-resource-baselines']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      NUMBA_NUM_THREADS: '1'
+      BLIS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: r1-chg002-data-*
+          run-id: 46036141067
+          github-token: ${{ github.token }}
+          path: data
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: r1-chg002-evidence-*
+          run-id: 46036141067
+          github-token: ${{ github.token }}
+          path: evidence
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Pin public dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p resource-evidence
+          python -m pip install 'numpy==2.2.6' 'scipy==1.15.3' 'scikit-learn==1.6.1' 'pandas==2.2.3' 'numba==0.61.2' 'aeon==1.3.0' 'flaml[automl]==2.3.6' 2>&1 | tee resource-evidence/install.log
+          python -m pip freeze > resource-evidence/pip-freeze.txt
+          lscpu > resource-evidence/cpu.txt
+      - name: Same runner and single-thread 60s ceiling
+        shell: bash
+        run: |
+          mkdir -p resource-evidence
+          printf 'method,exit_code\n' > resource-evidence/exit_codes.csv
+          for method in raw physics flaml rocket; do
+            set +e
+            /usr/bin/time -v timeout --kill-after=5s 60s python research/r1/grouped_resource_baselines.py "$method" > "resource-evidence/$method.log" 2>&1
+            rc=$?
+            set -e
+            printf '%s,%s\n' "$method" "$rc" >> resource-evidence/exit_codes.csv
+            tail -n 25 "resource-evidence/$method.log"
+          done
+          cat resource-evidence/exit_codes.csv
+          python - <<'PY'
+          import csv
+          with open('resource-evidence/exit_codes.csv') as f:
+              assert all(r['exit_code']=='0' for r in csv.DictReader(f)), 'one or more methods failed/timed out; retain all logs'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-chg002-resource-baselines
+          path: resource-evidence/
+          if-no-files-found: error
+          retention-days: 14
