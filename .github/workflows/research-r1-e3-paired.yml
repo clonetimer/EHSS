@@ -1,0 +1,53 @@
+name: R1 E3 paired excitation
+on:
+  push:
+    branches: ['research/r1-e3-paired-excitation']
+    paths: ['research/r1/e3_paired.cpp', '.github/workflows/research-r1-e3-paired.yml']
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        group: [0,1,2,3,4,5,6,7,8,9,10,11]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and build unchanged repaired core
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          git diff --exit-code 58af88a93c66ae26d3eea933719253dcd8aebe61 -- CMakeLists.txt src include
+          git rev-parse HEAD | tee evidence/revision.txt
+          git rev-parse 58af88a93c66ae26d3eea933719253dcd8aebe61 | tee evidence/core-reference.txt
+          cmake -S . -B build-r1 -DCMAKE_BUILD_TYPE=Release -DEHSS_BUILD_TESTS=OFF -DEHSS_BUILD_BENCHMARK=OFF -DEHSS_BUILD_SHARED=OFF 2>&1 | tee evidence/configure.log
+          cmake --build build-r1 --target ehss_core -j2 2>&1 | tee evidence/build.log
+          c++ -std=c++17 -O2 -Iinclude research/r1/e3_paired.cpp build-r1/libehss_core.a -o build-r1/e3_paired
+      - name: Generate paired trajectories
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/time -p ./build-r1/e3_paired paired-data ${{ matrix.group }} 2>&1 | tee evidence/campaign.log
+          cp paired-data/dataset_manifest.json paired-data/scenario_index.csv paired-data/parameter_group.csv evidence/
+          find paired-data -type f -print0 | sort -z | xargs -0 sha256sum > evidence/dataset.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-e3-evidence-${{ matrix.group }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: r1-e3-data-${{ matrix.group }}
+          path: paired-data/
+          if-no-files-found: error
+          retention-days: 14
