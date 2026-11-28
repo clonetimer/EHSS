@@ -1,0 +1,2 @@
+# CHG006B before any Paderborn diagnosis scores
+Original E6 run 46118784302 downloaded actual Paderborn archives; K001 and KA04 failed at 7z extraction (segmentation fault / exit 139). Preserve logs. Use installed unrar and integrity test before extraction, same pinned bearing IDs, URLs, roles, conditions, repetitions, feature computation, models and resource cap. No post-outcome change. Keep raw files private; never substitute derived/synthetic records.
