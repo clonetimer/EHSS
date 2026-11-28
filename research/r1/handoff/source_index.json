@@ -1,0 +1,74 @@
+[
+  {
+    "repo": "clonetimer/EHSS",
+    "commit": "673e430fc0b51fc7db839436862ac1c071454d71",
+    "path": "research/r1/strong_baselines.py",
+    "dest": "replay/ehss/strong_baselines.py"
+  },
+  {
+    "repo": "clonetimer/EHSS",
+    "commit": "6616e9524e1300bb04043962db8217f7329a9e68",
+    "path": "research/r1/grouped_resource_baselines.py",
+    "dest": "replay/ehss/grouped_resource_baselines.py"
+  },
+  {
+    "repo": "clonetimer/EUV",
+    "commit": "cb6d23d9105342e02c0bd39f7b8649a7296dde24",
+    "path": "research/r1/e5_common.py",
+    "dest": "replay/euv/e5_common.py"
+  },
+  {
+    "repo": "clonetimer/EUV",
+    "commit": "cb6d23d9105342e02c0bd39f7b8649a7296dde24",
+    "path": "research/r1/e5_generate.py",
+    "dest": "replay/euv/e5_generate.py"
+  },
+  {
+    "repo": "clonetimer/EUV",
+    "commit": "cb6d23d9105342e02c0bd39f7b8649a7296dde24",
+    "path": "research/r1/e5_evaluate.py",
+    "dest": "replay/euv/e5_evaluate_first.py"
+  },
+  {
+    "repo": "clonetimer/EUV",
+    "commit": "ae7d32ecd5cc61327c55f99a1a38790abe2930cb",
+    "path": "research/r1/e5_evaluate_repair.py",
+    "dest": "replay/euv/e5_evaluate_repair.py"
+  },
+  {
+    "repo": "clonetimer/EHSS",
+    "commit": "05b2dc88ef798b38601f44d47e3cc06b6ab6faa5",
+    "path": "research/r1/e6_opssat_repair.py",
+    "dest": "replay/real/e6_opssat_repair.py"
+  },
+  {
+    "repo": "clonetimer/EHSS",
+    "commit": "3daeb2453896f9962d911249c9c60cc167b4dd21",
+    "path": "research/r1/e6_common.py",
+    "dest": "replay/real/corrected/e6_common.py"
+  },
+  {
+    "repo": "clonetimer/EUV",
+    "commit": "5b2f5ee803cd5ae4ce0c15746f90a8e871f3825f",
+    "path": "research/r1/E5_EXPLORATORY_RECEIPT.md",
+    "dest": "receipts/E5.md"
+  },
+  {
+    "repo": "clonetimer/EHSS",
+    "commit": "493a797e8e3f99ba7da99a2423b2902a6fc2aa8f",
+    "path": "research/r1/E6_OPSSAT_RECEIPT.md",
+    "dest": "receipts/E6_OPSSAT.md"
+  },
+  {
+    "repo": "clonetimer/EHSS",
+    "commit": "6dd1a59dfa6bcbfd31d42deb3d3260fb79ef00cd",
+    "path": "research/r1/E6_HYDRAULIC_RECEIPT.md",
+    "dest": "receipts/E6_HYDRAULIC.md"
+  },
+  {
+    "repo": "clonetimer/EHSS",
+    "commit": "426fc163116e41b10cd59adf30ceab6794d708a6",
+    "path": "research/r1/E6_PADERBORN_RECEIPT.md",
+    "dest": "receipts/E6_PADERBORN.md"
+  }
+]
