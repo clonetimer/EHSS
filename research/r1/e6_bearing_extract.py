@@ -12,7 +12,7 @@ label,role=ROSTER[B];FS=64000
 def bands(f,p,edges):
     return [float(np.log10(max(np.sum(p[(f>=a)&(f<b)]),1e-30))) for a,b in zip(edges[:-1],edges[1:])]
 def extract(x,rpm):
-    assert x.shape==(256000,) and np.isfinite(x).all()
+    assert x.ndim==1 and 249600<=len(x)<=262400 and np.isfinite(x).all(), (len(x),int(np.isfinite(x).sum()))  # 3.9–4.1s, retain complete recording
     x=x-x.mean();rms=np.sqrt(np.mean(x*x));assert rms>0
     env=np.abs(hilbert(sosfiltfilt(butter(4,[2000,20000],btype="bandpass",fs=FS,output="sos"),x)))
     env=env-env.mean()
@@ -39,6 +39,6 @@ for path in sorted(root.rglob("*.mat")):
     assert len(candidates)==1,[(str(e.get("Name")),np.asarray(e.get("Data")).shape) for e in entries if isinstance(e,dict)]
     x=np.asarray(candidates[0]["Data"],dtype=float).reshape(-1)
     raw,order=extract(x,1500 if cond.startswith("N15") else 900)
-    records.append(dict(id=key,bearing=B,role=role,label=label,condition=cond,repeat=rep,raw_file_sha256=h,raw=raw,order=order))
+    records.append(dict(id=key,bearing=B,role=role,label=label,condition=cond,repeat=rep,sample_count=len(x),duration_s=len(x)/FS,raw_file_sha256=h,raw=raw,order=order))
 assert len(records)==40 and len({r["id"] for r in records})==40 and len({r["raw_file_sha256"] for r in records})==40
 (out/"features.json").write_text(json.dumps(records,indent=2,allow_nan=False));print(B,len(records),"actual MAT records")
