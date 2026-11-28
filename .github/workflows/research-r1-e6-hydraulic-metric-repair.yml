@@ -1,0 +1,45 @@
+name: R1 E6 hydraulic FLAML label-space correction
+on:
+  push:
+    branches: ['research/r1-e6-hydraulic-metric-repair']
+permissions:
+  contents: read
+env:
+  OMP_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  NUMBA_NUM_THREADS: '1'
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clonetimer/DOR
+          ref: 604fea653fb9f3f640ac2693496fff24d5dcd097
+          path: dor-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reuse same official bytes and historical split
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          curl -fL --retry 2 --max-time 300 'https://archive.ics.uci.edu/static/public/447/condition+monitoring+of+hydraulic+systems.zip' -o hydraulic.zip
+          echo '24128aad2ee45eea7e6b63ebbd9992cdf25d0483a2cebefbfc13bc69079af1f2  hydraulic.zip' | sha256sum -c -
+          sha256sum hydraulic.zip > evidence/source.sha256
+          pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 'flaml[automl]==2.3.6'
+          pip freeze > evidence/pip-freeze.txt
+          /usr/bin/time -v timeout 180s python research/r1/e6_hydraulic.py hydraulic.zip dor-source evidence accumulator flaml 2>&1 | tee evidence/accumulator-flaml.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-e6-hydraulic-flaml-corrected
+          path: evidence/
+          retention-days: 14

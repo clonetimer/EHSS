@@ -46,12 +46,21 @@ def compare(X,C,V,y,c,Y,g,groups,normal,folds,method):
     if method=="search":m,info=select(X,y,g,folds)
     elif method=="flaml":
         from flaml import AutoML
+        encoded=np.arange(len(classes))
+        yy=np.searchsorted(classes,y)
+        assert np.array_equal(classes[yy],y)
+        callback_audit=[]
         def objective(X_val,y_val,estimator,labels,X_train,y_train,*a,**kw):
-            loss=1-f1_score(y_val,estimator.predict(X_val),labels=classes,average="macro",zero_division=0)
+            pv=np.asarray(estimator.predict(X_val))
+            assert set(np.unique(y_train))==set(encoded)
+            assert set(np.unique(y_val))<=set(encoded) and set(np.unique(pv))<=set(encoded)
+            loss=1-f1_score(y_val,pv,labels=encoded,average="macro",zero_division=0)
+            callback_audit.append(float(loss))
             return float(loss),{"macro_error":float(loss)}
-        m=AutoML();m.fit(X_train=X,y_train=y,task="classification",metric=objective,eval_method="cv",split_type="group",groups=g,n_splits=folds,estimator_list=["rf","extra_tree","lgbm"],sample=False,max_iter=1000,time_budget=30,n_jobs=1,seed=17,verbose=0,retrain_full=True)
-        info=dict(selected=m.best_estimator,best_config=m.best_config,source_loss=m.best_loss)
+        m=AutoML();m.fit(X_train=X,y_train=yy,task="classification",metric=objective,eval_method="cv",split_type="group",groups=g,n_splits=folds,estimator_list=["rf","extra_tree","lgbm"],sample=False,max_iter=1000,time_budget=30,n_jobs=1,seed=17,verbose=0,retrain_full=True)
+        assert callback_audit and np.isfinite(callback_audit).all()
+        info=dict(selected=m.best_estimator,best_config=m.best_config,source_loss=m.best_loss,source_class_encoding={str(int(k)):int(v) for v,k in enumerate(classes)},callback_count=len(callback_audit),callback_loss_min=min(callback_audit),callback_loss_max=max(callback_audit))
     else:m=model(method).fit(X,y);info=dict(selected=method)
-    p=probs(m,C,classes);q=probs(m,V,classes);t=calibrate(p,c,classes)
+    p=probs(m,C,encoded if method=='flaml' else classes);q=probs(m,V,encoded if method=='flaml' else classes);t=calibrate(p,c,classes)
     qq=softmax(np.log(np.maximum(q,1e-9))/t,axis=1)
     return dict(selection=info,seconds=time.perf_counter()-start,temperature=t,raw=report(q,Y,classes,normal),calibrated=report(qq,Y,classes,normal),groups={str(i):metric(Y[groups==i],classes[q[groups==i].argmax(1)],classes,normal) for i in np.unique(groups)})
