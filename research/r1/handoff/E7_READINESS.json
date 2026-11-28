@@ -1,0 +1,15 @@
+{
+  "stage": "E7",
+  "state": "BLOCKED_EXTERNAL_EVIDENCE",
+  "execution_mode": "SHADOW_READ_ONLY",
+  "live_execution_allowed": false,
+  "trial_executed": false,
+  "hardware_identity_verified": false,
+  "site_authorization_verified": false,
+  "independent_truth_available": false,
+  "actual_baseline_workflow_available": false,
+  "actual_observation_and_downtime_cost_available": false,
+  "site_acceptance_thresholds_available": false,
+  "independent_engineer_review_available": false,
+  "reason": "No actual E7 rig/site, prospective adjudicated observations, costs, and external approval supplied. Existing public measurement datasets and simulation replays are not a prospective field trial."
+}

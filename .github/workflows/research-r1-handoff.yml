@@ -1,0 +1,28 @@
+name: R1 private handoff contract checks
+on:
+  push:
+    branches: ['research/r1-closeout-handoff']
+    paths:
+      - 'research/r1/handoff/**'
+      - '.github/workflows/research-r1-handoff.yml'
+permissions:
+  contents: read
+jobs:
+  handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify byte identity and run offline fixture tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+          test "$(git hash-object research/r1/handoff/DOR/src/dor/multi_action_policy.py)" = cee9678bebca45f42fc72164a410e3de079806e3
+          test "$(git hash-object research/r1/handoff/autogen/source_product/scripts/ehss_sensor_design.py)" = 7e69b4ece30ba0c427b790b69326265007cc47fb
+          python -m unittest discover -s research/r1/handoff/tests -v
