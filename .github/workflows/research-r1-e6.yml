@@ -1,0 +1,160 @@
+name: R1 E6 real measurement development
+on:
+  push:
+    branches: ['research/r1-e6-real-measurements']
+    paths: ['research/r1/e6_*.py','.github/workflows/research-r1-e6.yml']
+permissions:
+  contents: read
+env:
+  OMP_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+  NUMBA_NUM_THREADS: '1'
+jobs:
+  opssat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clonetimer/DOR
+          ref: 604fea653fb9f3f640ac2693496fff24d5dcd097
+          path: dor-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run historical OPSSAT P1 VAL
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+          pip freeze > evidence/pip-freeze.txt
+          python research/r1/e6_opssat.py dor-source/examples/opssat_ad/opssat_p1_features.csv evidence 2>&1 | tee evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-e6-opssat
+          path: evidence/
+          retention-days: 14
+  hydraulic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clonetimer/DOR
+          ref: 604fea653fb9f3f640ac2693496fff24d5dcd097
+          path: dor-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Obtain official raw UCI archive and run matched comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          curl -fL --retry 2 --max-time 300 'https://archive.ics.uci.edu/static/public/447/condition+monitoring+of+hydraulic+systems.zip' -o hydraulic.zip
+          sha256sum hydraulic.zip > evidence/source.sha256
+          pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 'flaml[automl]==2.3.6'
+          pip freeze > evidence/pip-freeze.txt
+          for task in pump accumulator; do
+            for method in search rf5 flaml; do
+              set +e
+              /usr/bin/time -v timeout 180s python research/r1/e6_hydraulic.py hydraulic.zip dor-source evidence "$task" "$method" > "evidence/$task-$method.log" 2>&1
+              rc=$?
+              set -e
+              echo "$task,$method,$rc" >> evidence/exit_codes.csv
+            done
+          done
+          cat evidence/exit_codes.csv
+          awk -F, '$3!=0{exit 1}' evidence/exit_codes.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-e6-hydraulic
+          path: evidence/
+          retention-days: 14
+  bearing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        bearing: [K001,K002,K003,K004,KA04,KA15,KA16,KA22,KI04,KI14,KI16,KI18]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download actual original archive and extract recordings
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence unpacked
+          b='${{ matrix.bearing }}'
+          u="https://groups.uni-paderborn.de/kat/legacy_http/BearingDataCenter/$b.rar"
+          printf '%s\n' "$u" > evidence/source_url.txt
+          if ! curl -fL --retry 1 --max-time 240 "$u" -o bearing.rar; then
+            u="https://zenodo.org/records/15845309/files/$b.rar?download=1"
+            printf '%s\n' "$u" >> evidence/source_url.txt
+            curl -fL --retry 1 --max-time 240 "$u" -o bearing.rar
+          fi
+          sha256sum bearing.rar > evidence/source.sha256
+          7z x -y -ounpacked bearing.rar > evidence/extract.log
+          pip install numpy==2.2.6 scipy==1.15.3
+          pip freeze > evidence/pip-freeze.txt
+          python research/r1/e6_bearing_extract.py "$b" unpacked evidence 2>&1 | tee evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-e6-bearing-${{ matrix.bearing }}
+          path: evidence/
+          retention-days: 14
+  bearing-compare:
+    needs: bearing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: r1-e6-bearing-*
+          path: data
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Physical bearing and speed holdout
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 'flaml[automl]==2.3.6'
+          pip freeze > evidence/pip-freeze.txt
+          for method in search rf5 flaml; do
+            set +e
+            /usr/bin/time -v timeout 90s python research/r1/e6_bearing_compare.py data evidence "$method" > "evidence/$method.log" 2>&1
+            rc=$?
+            set -e
+            echo "$method,$rc" >> evidence/exit_codes.csv
+          done
+          cat evidence/exit_codes.csv
+          awk -F, '$2!=0{exit 1}' evidence/exit_codes.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-e6-bearing-results
+          path: evidence/
+          retention-days: 14
