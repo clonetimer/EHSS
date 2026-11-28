@@ -1,0 +1,2 @@
+# CHG006A before any OPSSAT scores
+Initial CI 46118784302 job 140898439125 failed after verifying the pinned CSV, before fitting, at 18-feature count. `sampling` is metadata, not one of the 18 declared numerical feature columns. Explicitly start at mean (column index 7), adjust mean/std index from 1/3 to 0/2. Same data hash, roles, channels, models, alpha, and support threshold; no new VAL selection or TEST scoring. Keep original failure. Other E6 jobs unchanged.

@@ -1,0 +1,41 @@
+name: R1 E6 OPSSAT 18-feature schema repair
+on:
+  push:
+    branches: ['research/r1-e6-opssat-repair']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clonetimer/DOR
+          ref: 604fea653fb9f3f640ac2693496fff24d5dcd097
+          path: dor-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Match official 18 features and replay VAL
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+          pip freeze > evidence/pip-freeze.txt
+          python research/r1/e6_opssat_repair.py dor-source/examples/opssat_ad/opssat_p1_features.csv evidence 2>&1 | tee evidence/run.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-e6-opssat-repair
+          path: evidence/
+          retention-days: 14
