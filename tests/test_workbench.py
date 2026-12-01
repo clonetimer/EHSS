@@ -181,6 +181,16 @@ def main() -> int:
         assert 'id="hydraulicSchematic"' in ui
         assert 'id="pistonGroup"' in ui
         assert 'id="valveSpool"' in ui
+        assert 'id="simulationConfig"' in ui
+        for control in ("deviceModelConfig", "deviceCreateRun", "deviceOpenReplay", "deviceDetailLink"):
+            assert f'id="{control}"' in ui
+            assert f'$("{control}").onclick' in ui
+        for component in ("pump", "filter", "valve", "cylinder", "accumulator", "relief", "sensors", "reservoir"):
+            assert f'data-component="{component}"' in ui
+        for subsystem in ("actuation", "power", "control", "sensing", "fluid"):
+            assert f'data-subsystem="{subsystem}"' in ui
+        for view in ("external", "top", "side"):
+            assert f'data-device-view="{view}"' in ui
 
         live = request("/api/live/start", {
             "profile": "simscape", "stop_time": 0.2, "speed": 4.0,
