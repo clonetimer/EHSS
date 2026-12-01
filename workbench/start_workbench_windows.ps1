@@ -16,6 +16,18 @@ $DatasetCli = Join-Path $Build "Release\ehss_dataset_cli.exe"
 if (-not (Test-Path $DatasetCli)) { $DatasetCli = Join-Path $Build "ehss_dataset_cli.exe" }
 if (-not (Test-Path $Cli) -or -not (Test-Path $DatasetCli)) { throw "未找到 EHSS 仿真 CLI，请检查构建输出。" }
 $Url = "http://127.0.0.1:$Port"
-Write-Host "[EHSS] 工作台地址：$Url" -ForegroundColor Green
-Start-Process $Url
-py (Join-Path $PSScriptRoot "server.py") --build-dir $Build --host 127.0.0.1 --port $Port
+$ServerScript = Join-Path $PSScriptRoot "server.py"
+$Server = Start-Process -FilePath "py" -ArgumentList @("`"$ServerScript`"", "--build-dir", "`"$Build`"", "--host", "127.0.0.1", "--port", "$Port") -WorkingDirectory $Root -PassThru -NoNewWindow
+try {
+  $Ready = $false
+  for ($i = 0; $i -lt 40; $i++) {
+    if ($Server.HasExited) { throw "EHSS 工作台服务提前退出，请检查端口 $Port 是否被占用。" }
+    try { $Health = Invoke-RestMethod -Uri "$Url/api/capabilities" -TimeoutSec 2; if ($Health.ready) { $Ready = $true; break } } catch { Start-Sleep -Milliseconds 500 }
+  }
+  if (-not $Ready) { throw "工作台服务未能在预期时间内启动。" }
+  Write-Host "[EHSS] 工作台已就绪：$Url" -ForegroundColor Green
+  Start-Process $Url
+  Wait-Process -Id $Server.Id
+} finally {
+  if (-not $Server.HasExited) { Stop-Process -Id $Server.Id -Force }
+}
