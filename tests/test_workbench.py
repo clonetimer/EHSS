@@ -188,7 +188,7 @@ def main() -> int:
         assert 'id="livePause"' in ui and '$("livePause").onclick' in ui
         assert 'id="liveResume"' in ui and '$("liveResume").onclick' in ui
         assert 'id="liveStop"' in ui and '$("liveStop").onclick' in ui
-        assert 'data-config-tab' in ui and 'data-result-tab' in ui and 'data-dataset-tab' in ui
+        assert 'dataset.configTab' in ui and 'dataset.resultTab' in ui and 'dataset.datasetTab' in ui
         assert 'overflow:hidden' in ui and 'height:100%' in ui
         assert 'id="hydraulicSchematic"' in ui
         assert 'id="pistonGroup"' in ui
