@@ -28,6 +28,10 @@ jobs:
         run: cmake --build build --config Release --parallel 2
       - name: C++ tests
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Set up Node.js for browser script syntax validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Python syntax check
         run: python -m py_compile workbench/server.py tests/test_workbench.py
       - name: Linux launcher syntax check
