@@ -5,16 +5,45 @@
 <title>EHSS 仿真工作台</title>
 <style>
 :root{font-family:Inter,"Microsoft YaHei",system-ui,sans-serif;color:#e8edf4;background:#10151d;font-synthesis:none}
-*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}
-header{height:64px;border-bottom:1px solid #283342;display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#151c26;position:sticky;top:0;z-index:2}
+*{box-sizing:border-box}html,body{height:100%;overflow:hidden}body{margin:0;display:flex;flex-direction:column;min-height:0}button,input,select{font:inherit}
+header{height:60px;flex:0 0 60px;border-bottom:1px solid #283342;display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#151c26;position:relative;z-index:5}
 .brand{font-weight:700;letter-spacing:.2px}.brand small{display:block;color:#8795a7;font-size:11px;font-weight:500;margin-top:3px}
 .status{font-size:12px;color:#aab8c8;display:flex;align-items:center;gap:8px}.dot{width:8px;height:8px;border-radius:50%;background:#d59b48}.dot.ok{background:#4bb78b}
-main{max-width:1440px;margin:auto;padding:20px 24px;display:block}
-.tabbar{max-width:1440px;margin:18px auto 0;padding:0 24px;display:flex;gap:8px;overflow-x:auto}
+main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 auto;padding:12px 24px 16px;display:block;overflow:hidden}
+.tabbar{width:100%;max-width:1440px;flex:0 0 52px;height:52px;margin:0 auto;padding:7px 24px;display:flex;gap:8px;overflow-x:auto;align-items:center;background:#101d2b;border-bottom:1px solid #283b50;position:relative;z-index:4}
 .tab-button{background:transparent;color:#91a0b2;border:1px solid #2b394a;padding:10px 16px;white-space:nowrap}
 .tab-button.active{background:#20364b;color:#eaf4ff;border-color:#477eaa}
-.tab-panel{display:none}.tab-panel.active{display:block}
-.sim-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
+.tab-panel{display:none;height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.tab-panel.active{display:block}
+#deviceTab,#liveTab,#simulationTab,#historyTab,#datasetTab{height:100%;min-height:0}
+.sim-layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:14px;align-items:stretch;height:100%;min-height:0}
+.sim-results{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-width:0;min-height:0;overflow:auto}
+#simulationConfig{height:100%;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:8px}
+#simulationConfig>h2{flex:0 0 auto;margin-bottom:4px}
+.config-subtabs{display:flex;gap:5px;flex:0 0 auto;padding-bottom:8px;border-bottom:1px solid #2b394a}
+.config-subtab{flex:1;background:#162b40;color:#a9bbcd;border:1px solid #304a62;padding:8px 5px;font-size:11px}
+.config-subtab.active{background:#1c5360;color:#e7ffff;border-color:#69c9c0}
+.config-tab-content{flex:1 1 auto;min-height:0;overflow:auto;padding:0 4px 8px 0}
+.config-subpanel{display:none}.config-subpanel.active{display:block}
+.config-actionbar{flex:0 0 auto;padding-top:9px;border-top:1px solid #2b394a;background:#171f2a}
+.config-actionbar .primary{margin:0}
+.result-subtabs,.dataset-subtabs{display:flex;gap:6px;margin-bottom:10px}
+.result-subtab,.dataset-subtab{background:#162b40;color:#a9bbcd;border:1px solid #304a62;padding:8px 12px;font-size:11px}
+.result-subtab.active,.dataset-subtab.active{background:#1c5360;color:#e7ffff;border-color:#69c9c0}
+.result-subpanel,.dataset-subpanel{display:none;min-height:0}
+.result-subpanel.active,.dataset-subpanel.active{display:block}
+#historyTab,#datasetTab{overflow:auto}
+#historyTab>.panel{max-height:100%;overflow:auto}
+#datasetTab>.panel{max-height:100%;overflow:auto}
+.live-workspace{height:100%;min-height:0;display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:12px;overflow:hidden}
+.live-control-panel{overflow:visible}
+.live-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.live-heading select{background:#0f151d;color:#e8edf4;border:1px solid #344255;border-radius:7px;padding:8px}
+.live-workspace>.panel:last-child{min-height:0;overflow:auto}
+.live-workspace .chart-card canvas{height:clamp(150px,24vh,260px)}
+.device-panel{min-height:0}
+.device-svg{max-height:clamp(250px,48vh,430px);object-fit:contain}
+.device-sidebar{overflow:auto}
+.subsystem-navigation{position:sticky;bottom:0;z-index:2}
 .sim-results{display:flex;flex-direction:column;gap:18px;min-width:0}
 .device-panel{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(310px,1fr);gap:0;align-items:stretch}
 .device-stage{min-width:0;border:1px solid #2a4058;background:#0d1d30;border-radius:10px 0 0 10px;overflow:hidden}
@@ -59,7 +88,10 @@ main{max-width:1440px;margin:auto;padding:20px 24px;display:block}
 .view-top #deviceAssembly{transform:rotateX(58deg) scale(.92) translateY(12px);transform-origin:50% 50%}
 .view-side #deviceAssembly{transform:scaleX(1.12) scaleY(.82);transform-origin:50% 50%}
 #deviceAssembly{transition:transform .35s ease}
-@media(max-width:900px){.device-panel{grid-template-columns:1fr}.device-stage{border-radius:8px 8px 0 0}.device-sidebar{border-left:1px solid #2a4058;border-radius:0 0 8px 8px}.subsystem-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}.device-top-actions{justify-content:flex-start;flex-wrap:wrap}}
+@media(max-width:900px){main{padding:8px 12px 12px}.tabbar{padding:6px 12px}.device-panel{grid-template-columns:1fr}.device-stage{border-radius:8px 8px 0 0}.device-sidebar{border-left:1px solid #2a4058;border-radius:0 0 8px 8px}.subsystem-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}.device-top-actions{justify-content:flex-start;flex-wrap:wrap}.sim-layout{grid-template-columns:1fr;overflow:auto}.sim-results{overflow:visible}#simulationConfig{height:auto;min-height:0}.live-workspace{height:auto;min-height:100%}}
+@media(max-height:760px) and (min-width:901px){.device-svg{max-height:36vh}.device-canvas{padding:6px}.device-sidebar{padding:12px}.component-button{min-height:48px}.component-icon{width:30px;height:30px;flex-basis:30px}.panel{padding:12px}}
+button{touch-action:manipulation}
+button:focus-visible,[tabindex="0"]:focus-visible{outline:2px solid #77d9cf;outline-offset:2px}
 .device-svg{width:100%;height:auto;display:block;background:#101923;border:1px solid #2a394a;border-radius:10px}
 .device-svg text{font-family:Inter,"Microsoft YaHei",sans-serif;fill:#b7c6d6;font-size:13px}
 .device-svg .pipe{fill:none;stroke:#4d9ed0;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
