@@ -200,6 +200,8 @@ def main() -> int:
         assert 'html,body{height:100%;overflow:hidden}' in ui
         assert 'main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0' in ui
         assert '.tab-panel{display:none;height:100%;min-height:0;overflow:auto' in ui
+        assert '#deviceTab.active{display:flex;flex-direction:column;gap:8px;overflow:hidden}' in ui
+        assert '.tab-panel{display:none;height:100%' in ui
         assert '#deviceTab .device-panel{height:auto;flex:1 1 0;min-height:0}' in ui
         assert '#liveTab{overflow:hidden}' in ui
         assert '.config-tab-content{flex:1 1 auto;min-height:0;overflow:auto' in ui
