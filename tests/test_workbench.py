@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
+import tempfile
 from pathlib import Path
 import subprocess
 import sys
@@ -177,7 +180,16 @@ def main() -> int:
         assert abs(measured - true_position) > 1e-4, (measured, true_position)
         ui = (ROOT / "workbench" / "static" / "index.html").read_text(encoding="utf-8")
         assert 'data-tab="deviceTab"' in ui
+        assert 'data-tab="liveTab"' in ui
         assert 'data-tab="simulationTab"' in ui
+        assert 'data-tab="historyTab"' in ui
+        assert 'data-tab="datasetTab"' in ui
+        assert 'id="liveStart"' in ui and '$("liveStart").onclick' in ui
+        assert 'id="livePause"' in ui and '$("livePause").onclick' in ui
+        assert 'id="liveResume"' in ui and '$("liveResume").onclick' in ui
+        assert 'id="liveStop"' in ui and '$("liveStop").onclick' in ui
+        assert 'data-config-tab' in ui and 'data-result-tab' in ui and 'data-dataset-tab' in ui
+        assert 'overflow:hidden' in ui and 'height:100%' in ui
         assert 'id="hydraulicSchematic"' in ui
         assert 'id="pistonGroup"' in ui
         assert 'id="valveSpool"' in ui
@@ -191,6 +203,19 @@ def main() -> int:
             assert f'data-subsystem="{subsystem}"' in ui
         for view in ("external", "top", "side"):
             assert f'data-device-view="{view}"' in ui
+
+        script_match = re.search(r"<script>(.*?)</script>", ui, re.S)
+        assert script_match, "workbench inline script missing"
+        node = shutil.which("node")
+        if node:
+            with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False) as script_file:
+                script_file.write(script_match.group(1))
+                script_path = Path(script_file.name)
+            try:
+                checked = subprocess.run([node, "--check", str(script_path)], capture_output=True, text=True)
+                assert checked.returncode == 0, checked.stderr
+            finally:
+                script_path.unlink(missing_ok=True)
 
         live = request("/api/live/start", {
             "profile": "simscape", "stop_time": 0.2, "speed": 4.0,
