@@ -168,6 +168,11 @@ def audit_dataset(root: Path) -> dict:
     sample_count = 0
     splits: dict[str, int] = {}
     fault_scenarios = 0
+    fault_modes: dict[str, int] = {}
+    task_profiles: dict[str, int] = {}
+    measurement_valid_counts = {name: 0 for name in required_measurement}
+    measurement_updated_counts = {name: 0 for name in required_measurement}
+    measurement_row_count = 0
     seen: set[str] = set()
     with index_path.open("r", encoding="utf-8", newline="") as stream:
         index = csv.DictReader(stream)
@@ -205,6 +210,11 @@ def audit_dataset(root: Path) -> dict:
             sensors = metadata.get("sensors")
             if not isinstance(sensors, list) or len(sensors) != 11 or len({sensor.get("channel") for sensor in sensors}) != 11:
                 raise ValueError(f"场景 {scenario_id} 传感器配置不完整或通道重复")
+            task_id = metadata.get("task_id", "unknown")
+            task_profiles[task_id] = task_profiles.get(task_id, 0) + 1
+            for fault in metadata.get("faults", []):
+                label = f"{fault.get('target', 'unknown')} / {fault.get('mode', 'unknown')}"
+                fault_modes[label] = fault_modes.get(label, 0) + 1
             with timeseries_path.open("r", encoding="utf-8", newline="") as csv_stream:
                 reader = csv.DictReader(csv_stream)
                 fields = set(reader.fieldnames or [])
@@ -225,12 +235,18 @@ def audit_dataset(root: Path) -> dict:
                         value = float(row[name])
                         if not math.isfinite(value):
                             raise ValueError(f"场景 {scenario_id} truth 通道 {name} 出现非有限值")
+                    measurement_row_count += 1
                     for name in measurement_fields:
                         valid = row[f"{name}_valid"]
-                        if valid not in ("0", "1"):
-                            raise ValueError(f"场景 {scenario_id} 测量有效性标记非法：{name}")
-                        if valid == "1" and not math.isfinite(float(row[name])):
-                            raise ValueError(f"场景 {scenario_id} 有效测量值非有限：{name}")
+                        updated = row[f"{name}_updated"]
+                        if valid not in ("0", "1") or updated not in ("0", "1"):
+                            raise ValueError(f"场景 {scenario_id} 测量有效性/更新标记非法：{name}")
+                        if valid == "1":
+                            measurement_valid_counts[name] += 1
+                            if not math.isfinite(float(row[name])):
+                                raise ValueError(f"场景 {scenario_id} 有效测量值非有限：{name}")
+                        if updated == "1":
+                            measurement_updated_counts[name] += 1
                 if rows != int(metadata.get("sample_count", -1)) or rows != int(item["sample_count"]):
                     raise ValueError(f"场景 {scenario_id} 采样数与索引/元数据不一致")
             scenario_count += 1
@@ -249,7 +265,11 @@ def audit_dataset(root: Path) -> dict:
         "scenario_count": scenario_count,
         "sample_count": sample_count,
         "fault_scenarios": fault_scenarios,
+        "fault_modes": fault_modes,
+        "task_profiles": task_profiles,
         "splits": splits,
+        "measurement_valid_ratio": {name: round(count / measurement_row_count, 6) for name, count in measurement_valid_counts.items()} if measurement_row_count else {},
+        "measurement_update_ratio": {name: round(count / measurement_row_count, 6) for name, count in measurement_updated_counts.items()} if measurement_row_count else {},
         "measurement_truth_separated": True,
         "truth_values_finite": True,
     }
@@ -442,6 +462,26 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError, json.JSONDecodeError):
                     continue
             self.send_json({"runs": items[:50]})
+            return
+        if path.startswith("/api/runs/") and path.endswith("/csv") or path.startswith("/api/runs/") and path.endswith("/summary"):
+            parts = path.strip("/").split("/")
+            if len(parts) != 4 or not parts[2].isalnum():
+                self.send_json({"error": "无效的运行 ID"}, 400)
+                return
+            run_dir = RUNS / parts[2]
+            file_path = run_dir / ("thermal_liquid_network.csv" if parts[3] == "csv" else "thermal_liquid_network_summary.json")
+            if parts[3] not in ("csv", "summary") or not file_path.is_file():
+                self.send_json({"error": "运行导出文件不存在"}, 404)
+                return
+            body = file_path.read_bytes()
+            content_type = "text/csv; charset=utf-8" if parts[3] == "csv" else "application/json; charset=utf-8"
+            filename = f"EHSS_run_{parts[2]}.{ 'csv' if parts[3] == 'csv' else 'json' }"
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.end_headers()
+            self.wfile.write(body)
             return
         if path.startswith("/api/runs/"):
             run_id = path.rsplit("/", 1)[-1]
