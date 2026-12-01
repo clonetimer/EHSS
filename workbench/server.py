@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import ctypes
 import json
 import math
 import os
@@ -32,6 +33,8 @@ DATASETS = RUNS / "datasets"
 NATIVE_LOCK = threading.Lock()
 DATASET_LOCK = threading.Lock()
 DATASET_RUNNING = False
+LIVE_LOCK = threading.Lock()
+LIVE_STATE: dict = {"status": "idle", "history": []}
 DATASET_MODES = {
     "default": ("默认诊断集", []),
     "identifiability": ("单激励可辨识性集", ["--identifiability"]),
@@ -372,6 +375,195 @@ def prepare_dataset_job(payload: dict, build_dir: Path) -> dict:
     }
 
 
+
+
+class _LiveStepReport(ctypes.Structure):
+    _fields_ = [
+        ("accepted", ctypes.c_int), ("attempted_step", ctypes.c_double),
+        ("suggested_step", ctypes.c_double), ("error_norm", ctypes.c_double),
+        ("newton_converged", ctypes.c_int), ("newton_iterations", ctypes.c_size_t),
+        ("newton_residual_norm", ctypes.c_double),
+    ]
+
+
+class _LiveFaultEvent(ctypes.Structure):
+    _fields_ = [
+        ("id", ctypes.c_char * 64), ("target", ctypes.c_int), ("mode", ctypes.c_int),
+        ("profile", ctypes.c_int), ("start_time_s", ctypes.c_double),
+        ("end_time_s", ctypes.c_double), ("severity", ctypes.c_double),
+        ("value", ctypes.c_double), ("time_constant_s", ctypes.c_double),
+        ("period_s", ctypes.c_double), ("duty_cycle", ctypes.c_double),
+        ("seed", ctypes.c_ulonglong),
+    ]
+
+
+LIVE_FAULTS = {
+    "valve_internal_leakage": (0, 0, 0.0),
+    "valve_coil_resistance": (0, 24, 0.0),
+    "valve_spool_friction": (0, 28, 0.0),
+    "valve_asymmetry": (0, 27, 0.0),
+    "cylinder_internal_leakage": (5, 0, 0.0),
+    "cylinder_external_leakage": (5, 1, 0.0),
+    "cylinder_friction": (5, 7, 0.0),
+    "supply_pipe_blockage": (1, 6, 0.0),
+    "filter_blockage": (10, 6, 0.0),
+    "pump_vol_efficiency": (19, 20, 0.0),
+    "pump_leakage": (19, 23, 0.0),
+    "pump_speed_loss": (20, 22, 0.0),
+    "pump_regulator_drift": (21, 29, -0.2),
+}
+LIVE_COMMANDS = {"step": 0, "ramp": 1, "sine": 2, "doublet": 3, "multistep": 4, "random": 5}
+LIVE_FAULT_PROFILES = {"step": 0, "ramp": 1, "exponential": 2, "pulse": 3, "intermittent": 4}
+
+
+def live_library_path(build_dir: Path) -> Path:
+    names = ("ehss.dll", "libehss.dll", "libehss.so", "libehss.dylib")
+    candidates = [build_dir / name for name in names]
+    candidates += [build_dir / "Release" / name for name in names]
+    candidates += [build_dir / "bin" / name for name in names]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError("找不到 EHSS C ABI 动态库（ehss.dll / libehss.so），请重新构建 EHSS_BUILD_SHARED=ON")
+
+
+class NativeLiveSession:
+    """Thin stdlib-only ctypes adapter to the existing C++ ThermalLiquidSession."""
+    def __init__(self, library: Path, profile: str, payload: dict):
+        self.lib = ctypes.CDLL(str(library.resolve()))
+        ptr = ctypes.POINTER(ctypes.c_double)
+        self.lib.ehss_last_error.restype = ctypes.c_char_p
+        self.lib.ehss_tl_session_create.restype = ctypes.c_void_p
+        self.lib.ehss_tl_session_set_model_profile.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self.lib.ehss_tl_session_set_parameter.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_double]
+        self.lib.ehss_tl_session_add_fault.argtypes = [ctypes.c_void_p, ctypes.POINTER(_LiveFaultEvent)]
+        self.lib.ehss_tl_session_step_adaptive.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.POINTER(_LiveStepReport)]
+        self.lib.ehss_tl_session_time.argtypes = [ctypes.c_void_p]
+        self.lib.ehss_tl_session_time.restype = ctypes.c_double
+        self.lib.ehss_tl_session_get_state.argtypes = [ctypes.c_void_p, ptr, ptr]
+        self.lib.ehss_tl_session_get_input.argtypes = [ctypes.c_void_p, ptr]
+        self.lib.ehss_tl_session_get_diagnostics.argtypes = [ctypes.c_void_p, ptr]
+        self.lib.ehss_tl_session_destroy.argtypes = [ctypes.c_void_p]
+        self.handle = self.lib.ehss_tl_session_create()
+        if not self.handle:
+            raise RuntimeError(self.error())
+        try:
+            self.check(self.lib.ehss_tl_session_set_model_profile(self.handle, 0 if profile == "simscape" else 1))
+            settings = [
+                (55, float(LIVE_COMMANDS[payload["command_profile"]])),
+                (56, payload["command_start"]), (57, payload["command_before"]),
+                (58, payload["command_after"]), (59, payload["command_amplitude"]),
+                (60, payload["command_frequency"]), (61, payload["command_rate"]),
+                (62, payload["command_phase"]), (63, float(payload["command_seed"])),
+            ]
+            for parameter_id, value in settings:
+                self.check(self.lib.ehss_tl_session_set_parameter(self.handle, parameter_id, float(value)))
+            if payload["fault_type"] != "none":
+                target, mode, value = LIVE_FAULTS[payload["fault_type"]]
+                event = _LiveFaultEvent()
+                event.id = payload["fault_type"].encode("ascii")
+                event.target, event.mode = target, mode
+                event.profile = LIVE_FAULT_PROFILES[payload["fault_profile"]]
+                event.start_time_s = payload["fault_start"]
+                event.end_time_s = payload["fault_end"]
+                event.severity = payload["fault_severity"]
+                event.value = value
+                event.time_constant_s, event.period_s, event.duty_cycle = 0.25, 0.25, 0.5
+                event.seed = payload["command_seed"]
+                self.check(self.lib.ehss_tl_session_add_fault(self.handle, ctypes.byref(event)))
+        except Exception:
+            self.close()
+            raise
+
+    def error(self) -> str:
+        raw = self.lib.ehss_last_error()
+        return raw.decode("utf-8", errors="replace") if raw else "unknown C ABI error"
+
+    def check(self, code: int) -> None:
+        if code != 0:
+            raise RuntimeError(self.error())
+
+    @property
+    def time(self) -> float:
+        return float(self.lib.ehss_tl_session_time(self.handle))
+
+    def step(self, maximum_advance: float) -> None:
+        report = _LiveStepReport()
+        self.check(self.lib.ehss_tl_session_step_adaptive(self.handle, maximum_advance, ctypes.byref(report)))
+
+    def snapshot(self) -> dict:
+        differential = (ctypes.c_double * 26)()
+        algebraic = (ctypes.c_double * 4)()
+        inputs = (ctypes.c_double * 4)()
+        diagnostics = (ctypes.c_double * 63)()
+        self.check(self.lib.ehss_tl_session_get_state(self.handle, differential, algebraic))
+        self.check(self.lib.ehss_tl_session_get_input(self.handle, inputs))
+        self.check(self.lib.ehss_tl_session_get_diagnostics(self.handle, diagnostics))
+        return {
+            "time": self.time,
+            "command": inputs[0], "supply_pressure": inputs[1],
+            "position": differential[12], "velocity": differential[13],
+            "pressure_a": differential[8], "pressure_b": differential[9],
+            "spool": differential[14], "pump_speed": differential[22],
+            "coil_current": differential[24], "flow_supply": diagnostics[4],
+            "pump_pressure": diagnostics[45],
+        }
+
+    def close(self) -> None:
+        if getattr(self, "handle", None):
+            self.lib.ehss_tl_session_destroy(self.handle)
+            self.handle = None
+
+
+def live_worker(session: NativeLiveSession, stop_time: float, speed: float) -> None:
+    global LIVE_STATE
+    target_time = 0.0
+    last_wall = time.monotonic()
+    last_publish = -1.0
+    try:
+        while True:
+            with LIVE_LOCK:
+                status = LIVE_STATE.get("status")
+                if status in ("stopping", "stopped"):
+                    break
+                paused = status == "paused"
+            now = time.monotonic()
+            if paused:
+                last_wall = now
+                time.sleep(0.05)
+                continue
+            target_time = min(stop_time, target_time + max(0.0, now - last_wall) * speed)
+            last_wall = now
+            steps = 0
+            while session.time + 1e-12 < target_time and steps < 5000:
+                with NATIVE_LOCK:
+                    session.step(min(0.002, target_time - session.time))
+                steps += 1
+            snapshot = session.snapshot()
+            with LIVE_LOCK:
+                LIVE_STATE["simulation_time"] = snapshot["time"]
+                LIVE_STATE["snapshot"] = snapshot
+                if snapshot["time"] - last_publish >= 0.04 or snapshot["time"] >= stop_time:
+                    LIVE_STATE["history"].append(snapshot)
+                    LIVE_STATE["history"] = LIVE_STATE["history"][-600:]
+                    last_publish = snapshot["time"]
+                LIVE_STATE["steps_last_tick"] = steps
+            if snapshot["time"] >= stop_time - 1e-9:
+                with LIVE_LOCK:
+                    LIVE_STATE["status"] = "completed"
+                break
+            time.sleep(0.01)
+        with LIVE_LOCK:
+            if LIVE_STATE.get("status") == "stopping":
+                LIVE_STATE["status"] = "stopped"
+    except Exception as exc:
+        with LIVE_LOCK:
+            LIVE_STATE["status"] = "failed"
+            LIVE_STATE["error"] = str(exc)
+    finally:
+        session.close()
+
+
 class Handler(BaseHTTPRequestHandler):
     build_dir: Path = ROOT / "build-release"
 
@@ -490,6 +682,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": "数据集任务不存在"}, 404)
             except (OSError, json.JSONDecodeError) as exc:
                 self.send_json({"error": str(exc)}, 500)
+            return
+        if path == "/api/live/state":
+            with LIVE_LOCK:
+                state = dict(LIVE_STATE)
+                state["history"] = list(LIVE_STATE.get("history", []))
+            state.pop("thread", None)
+            self.send_json(state)
             return
         if path == "/api/capabilities":
             try:
@@ -651,6 +850,93 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
     def do_POST(self) -> None:
         global RUNNING
         request_path = urlparse(self.path).path
+        if request_path == "/api/live/start":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 16_384:
+                    raise ValueError("请求体大小无效")
+                payload = json.loads(self.rfile.read(length))
+                profile = payload.get("profile", "simscape")
+                if profile not in ("simscape", "diagnosis"):
+                    raise ValueError("不支持的模型档案")
+                stop = finite_number(payload.get("stop_time", 5.0), "连续仿真时长", 0.2, 60.0)
+                speed = finite_number(payload.get("speed", 1.0), "仿真速度", 0.1, 4.0)
+                command_profile = payload.get("command_profile", "step")
+                if command_profile not in LIVE_COMMANDS:
+                    raise ValueError("不支持的激励类型")
+                command_start = finite_number(payload.get("command_start", 0.1), "激励开始时间", 0.0, stop)
+                command_before = finite_number(payload.get("command_before", 0.0), "指令初值", -0.04, 0.04)
+                command_after = finite_number(payload.get("command_after", 0.015), "指令终值", -0.04, 0.04)
+                command_amplitude = finite_number(payload.get("command_amplitude", 0.005), "激励幅值", 0.0, 0.04)
+                command_frequency = finite_number(payload.get("command_frequency", 1.5), "激励频率", 0.01, 20.0)
+                command_rate = finite_number(payload.get("command_rate", 0.04), "斜坡速率", 0.0001, 1.0)
+                command_phase = finite_number(payload.get("command_phase", 0.0), "激励相位", -6.283185307, 6.283185307)
+                command_seed = payload.get("command_seed", 12345)
+                if isinstance(command_seed, bool) or not isinstance(command_seed, int) or not 0 <= command_seed <= 2**32 - 1:
+                    raise ValueError("随机种子无效")
+                fault_type = payload.get("fault_type", "none")
+                if fault_type not in ("none", *LIVE_FAULTS.keys()):
+                    raise ValueError("不支持的连续仿真故障类型")
+                fault_profile = payload.get("fault_profile", "step")
+                if fault_profile not in LIVE_FAULT_PROFILES:
+                    raise ValueError("不支持的故障演化轮廓")
+                fault_start = finite_number(payload.get("fault_start", min(0.4, stop)), "故障开始时间", 0.0, stop)
+                raw_end = payload.get("fault_end", -1.0)
+                fault_end = -1.0 if raw_end in (None, "", -1, "-1") else finite_number(raw_end, "故障结束时间", 0.0, stop)
+                fault_severity = finite_number(payload.get("fault_severity", 0.5), "故障严重度", 0.0, 1.0)
+                if fault_type != "none" and fault_end >= 0 and fault_end <= fault_start:
+                    raise ValueError("故障结束时间必须晚于开始时间")
+                if fault_type in PUMP_FAULTS and profile != "diagnosis":
+                    raise ValueError("泵站故障需要选择诊断扩展档")
+                library = live_library_path(self.build_dir)
+                config = locals()
+                live_payload = {key: config[key] for key in (
+                    "command_profile", "command_start", "command_before", "command_after",
+                    "command_amplitude", "command_frequency", "command_rate", "command_phase",
+                    "command_seed", "fault_type", "fault_profile", "fault_start", "fault_end", "fault_severity")}
+                session = NativeLiveSession(library, profile, live_payload)
+            except (ValueError, TypeError, json.JSONDecodeError, FileNotFoundError, RuntimeError, OSError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+                return
+            with LIVE_LOCK:
+                if LIVE_STATE.get("status") in ("running", "paused", "stopping"):
+                    session.close()
+                    self.send_json({"error": "已有连续仿真正在运行"}, 409)
+                    return
+                initial = session.snapshot()
+                LIVE_STATE = {
+                    "status": "running", "profile": profile, "stop_time": stop, "speed": speed,
+                    "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "snapshot": initial, "simulation_time": 0.0, "history": [initial],
+                    "error": None, "steps_last_tick": 0,
+                }
+                worker = threading.Thread(target=live_worker, args=(session, stop, speed), daemon=True)
+                LIVE_STATE["thread"] = worker
+                worker.start()
+            self.send_json({"status": "running", "stop_time": stop, "speed": speed}, 202)
+            return
+        if request_path == "/api/live/control":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 1024:
+                    raise ValueError("请求体大小无效")
+                action = json.loads(self.rfile.read(length)).get("action")
+                if action not in ("pause", "resume", "stop"):
+                    raise ValueError("不支持的连续仿真控制操作")
+                with LIVE_LOCK:
+                    status = LIVE_STATE.get("status")
+                    if action == "pause" and status == "running":
+                        LIVE_STATE["status"] = "paused"
+                    elif action == "resume" and status == "paused":
+                        LIVE_STATE["status"] = "running"
+                    elif action == "stop" and status in ("running", "paused"):
+                        LIVE_STATE["status"] = "stopping"
+                    else:
+                        raise ValueError("当前连续仿真状态不允许该操作")
+                self.send_json({"status": LIVE_STATE["status"]})
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+            return
         if request_path == "/api/compare":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
