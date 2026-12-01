@@ -197,7 +197,10 @@ def main() -> int:
         assert 'document.querySelector(\'[data-dataset-tab="browse"]\').click()' in ui
         assert 'document.querySelector(\'[data-tab="simulationTab"]\').click();document.querySelector(\'[data-result-tab="charts"]\').click();render(data)' in ui
         assert 'browse.onclick=()=>{document.querySelector(\'[data-tab="datasetTab"]\').click();document.querySelector(\'[data-dataset-tab="browse"]\').click();openDatasetExplorer(job.dataset_id)}' in ui
-        assert 'overflow:hidden' in ui and 'height:100%' in ui
+        assert 'html,body{height:100%;overflow:hidden}' in ui
+        assert 'main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0' in ui
+        assert '.tab-panel{display:none;height:100%;min-height:0;overflow:auto' in ui
+        assert '#deviceTab .device-panel{height:auto;flex:1 1 0;min-height:0}' in ui
         assert 'id="hydraulicSchematic"' in ui
         assert 'id="pistonGroup"' in ui
         assert 'id="valveSpool"' in ui
