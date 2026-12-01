@@ -20,6 +20,7 @@ import time
 import uuid
 import zipfile
 import hashlib
+import html
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -527,6 +528,71 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError, json.JSONDecodeError):
                     continue
             self.send_json({"runs": items[:50]})
+            return
+        if path.startswith("/api/runs/") and path.endswith("/report"):
+            parts = path.strip("/").split("/")
+            if len(parts) != 4 or not parts[2].isalnum():
+                self.send_json({"error": "无效的运行 ID"}, 400)
+                return
+            run_dir = RUNS / parts[2]
+            try:
+                meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+                result = load_run(run_dir)
+                summary = result["summary"]
+                rows = []
+                for key, series in result["series"].items():
+                    values = [value for value in series["values"] if value is not None]
+                    if values:
+                        rows.append(
+                            "<tr><td>" + html.escape(series["label"]) + "</td><td>" +
+                            html.escape(series["unit"]) + "</td><td>" +
+                            html.escape(f"{min(values):.8g}") + "</td><td>" +
+                            html.escape(f"{max(values):.8g}") + "</td><td>" +
+                            html.escape(f"{values[-1]:.8g}") + "</td></tr>"
+                        )
+                config = [
+                    ("运行 ID", meta.get("run_id")), ("创建时间", meta.get("created_at")),
+                    ("模型档案", meta.get("profile_name")), ("仿真时长 (s)", meta.get("stop_time")),
+                    ("输出间隔 (s)", meta.get("output_dt")), ("激励类型", meta.get("command_profile")),
+                    ("故障类型", meta.get("fault_name")), ("故障演化", meta.get("fault_profile")),
+                    ("故障严重度", meta.get("fault_severity")), ("故障起止 (s)", f"{meta.get('fault_start')} / {meta.get('fault_end')}"),
+                ]
+                config_rows = "".join(
+                    "<tr><th>" + html.escape(str(key)) + "</th><td>" +
+                    html.escape("—" if value is None else str(value)) + "</td></tr>"
+                    for key, value in config
+                )
+                summary_rows = "".join(
+                    "<tr><th>" + html.escape(str(key)) + "</th><td>" +
+                    html.escape(str(value)) + "</td></tr>"
+                    for key, value in summary.items()
+                )
+                document = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<title>EHSS 仿真实验报告</title><style>
+body{font-family:system-ui,"Microsoft YaHei",sans-serif;max-width:1000px;margin:36px auto;padding:0 20px;color:#202a36}
+h1{font-size:24px}h2{font-size:17px;margin-top:30px}p{color:#526173}
+table{width:100%;border-collapse:collapse;margin:12px 0 24px;font-size:13px}
+th,td{text-align:left;padding:9px 11px;border-bottom:1px solid #dce2e9}
+th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;border-radius:8px}
+@media print{body{margin:0;max-width:none}h2{break-after:avoid}table{break-inside:avoid}}
+</style><body><h1>EHSS 电液伺服系统仿真实验报告</h1>
+<p>报告由 EHSS 工作台根据已保存的原生 C++ 仿真结果生成。曲线统计基于工作台读取的降采样展示数据。</p>
+<h2>实验配置</h2><table>""" + config_rows + """</table>
+<h2>求解器与仿真摘要</h2><table>""" + summary_rows + """</table>
+<h2>主要物理量统计</h2><table><thead><tr><th>通道</th><th>单位</th><th>最小值</th><th>最大值</th><th>末值</th></tr></thead><tbody>""" + "".join(rows) + """</tbody></table>
+<p class="note">注意：本报告反映指定 EHSS 模型、参数档案、激励和故障配置下的仿真结果，不代表真实设备标定、硬件在环或飞行/现场验证。测量与真值数据的用途边界以诊断数据集协议为准。</p>
+</body></html>"""
+                body = document.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Disposition", f'attachment; filename="EHSS_report_{parts[2]}.html"')
+                self.end_headers()
+                self.wfile.write(body)
+            except FileNotFoundError:
+                self.send_json({"error": "运行记录或结果文件不存在"}, 404)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                self.send_json({"error": str(exc)}, 500)
             return
         if path.startswith("/api/runs/") and path.endswith("/csv") or path.startswith("/api/runs/") and path.endswith("/summary"):
             parts = path.strip("/").split("/")
