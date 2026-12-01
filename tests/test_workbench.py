@@ -175,6 +175,32 @@ def main() -> int:
         measured = sensor_measurement["channels"]["position_m"]["values"][-1]
         true_position = sensor_truth["channels"]["position_m"]["values"][-1]
         assert abs(measured - true_position) > 1e-4, (measured, true_position)
+        ui = (ROOT / "workbench" / "static" / "index.html").read_text(encoding="utf-8")
+        assert 'data-tab="deviceTab"' in ui
+        assert 'data-tab="simulationTab"' in ui
+        assert 'id="hydraulicSchematic"' in ui
+        assert 'id="pistonGroup"' in ui
+        assert 'id="valveSpool"' in ui
+
+        live = request("/api/live/start", {
+            "profile": "simscape", "stop_time": 0.2, "speed": 4.0,
+            "command_profile": "step", "command_start": 0.02,
+            "command_before": 0.0, "command_after": 0.008,
+            "command_amplitude": 0.003, "command_frequency": 1.5,
+            "command_rate": 0.04, "command_seed": 12345, "fault_type": "none",
+        })
+        assert live["status"] == "running"
+        live_state = None
+        for _ in range(240):
+            live_state = request("/api/live/state")
+            if live_state["status"] in ("completed", "failed", "stopped"):
+                break
+            time.sleep(0.1)
+        assert live_state is not None and live_state["status"] == "completed", live_state
+        assert live_state["simulation_time"] >= 0.2
+        assert len(live_state["history"]) >= 2
+        assert "position" in live_state["snapshot"]
+        assert "pressure_a" in live_state["snapshot"]
         print("EHSS Workbench end-to-end smoke test: PASS")
         return 0
     finally:
