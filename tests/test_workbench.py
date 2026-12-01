@@ -47,6 +47,7 @@ def main() -> int:
 
         result = request("/api/runs", {
             "profile": "simscape", "stop_time": 0.05, "output_dt": 0.005,
+            "command_profile": "step", "command_start": 0.01,
         })
         run = result["run"]
         assert run["status"] == "completed"
@@ -55,6 +56,18 @@ def main() -> int:
         assert len(result["time"]) >= 2
         assert len(result["series"]["position"]["values"]) == len(result["time"])
         assert result["series"]["pressure_a"]["unit"] == "Pa"
+        assert result["series"]["command"]["label"] == "作动器位置指令"
+        assert run["command_profile"] == "step"
+
+        sine = request("/api/runs", {
+            "profile": "diagnosis", "stop_time": 0.05, "output_dt": 0.005,
+            "command_profile": "sine", "command_start": 0.0,
+            "command_amplitude": 0.003, "command_frequency": 2.0, "command_seed": 7,
+        })
+        assert sine["run"]["status"] == "completed"
+        assert sine["run"]["profile"] == "diagnosis"
+        assert sine["run"]["command_profile"] == "sine"
+        assert len(sine["series"]["command"]["values"]) == len(sine["time"])
 
         history = request("/api/runs")
         assert any(item["run_id"] == run["run_id"] for item in history["runs"])
