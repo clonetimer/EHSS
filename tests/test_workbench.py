@@ -96,6 +96,12 @@ def main() -> int:
         assert any(item["run_id"] == run["run_id"] for item in history["runs"])
         restored = request("/api/runs/" + run["run_id"])
         assert restored["run"]["run_id"] == run["run_id"]
+        with urlopen(BASE + "/api/runs/" + run["run_id"] + "/csv", timeout=30) as response:
+            assert response.headers.get("Content-Type", "").startswith("text/csv")
+            assert response.read(64).startswith(b"time,")
+        with urlopen(BASE + "/api/runs/" + run["run_id"] + "/summary", timeout=30) as response:
+            summary_export = json.loads(response.read().decode("utf-8"))
+            assert summary_export["sample_count"] == run["sample_count"]
 
         try:
             request("/api/datasets", {"mode": "classification", "stop_time": 0.05, "output_dt": 0.01})
@@ -122,6 +128,8 @@ def main() -> int:
         assert audit["sample_count"] >= 2
         assert audit["measurement_truth_separated"] is True
         assert audit["truth_values_finite"] is True
+        assert audit["task_profiles"] == {"step": 1}
+        assert "measurement_position_m" in audit["measurement_valid_ratio"]
         with urlopen(BASE + "/api/datasets/" + dataset_id + "/download", timeout=30) as response:
             archive = response.read()
             assert response.headers.get("Content-Type") == "application/zip"
