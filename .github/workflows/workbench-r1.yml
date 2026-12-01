@@ -1,0 +1,25 @@
+name: EHSS Workbench R1
+
+on:
+  push:
+    branches: [main, "feat/ehss-workbench-r1"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  linux-release-and-workbench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEHSS_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: C++ tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Python syntax check
+        run: python3 -m py_compile workbench/server.py tests/test_workbench.py
+      - name: Workbench end-to-end smoke test
+        run: python3 tests/test_workbench.py
