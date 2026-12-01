@@ -52,8 +52,9 @@ int main(int argc, char** argv) {
         else if (command_profile == "multistep") parameters.command_profile = static_cast<int>(ehss::tl::CommandProfile::MultiStep);
         else if (command_profile == "random") parameters.command_profile = static_cast<int>(ehss::tl::CommandProfile::Random);
         else throw std::invalid_argument("unknown command profile: " + command_profile);
-        if (!std::isfinite(command_start) || command_start < 0.0 ||
-            !std::isfinite(command_before) || !std::isfinite(command_after) ||
+        if (!std::isfinite(command_start) || command_start < 0.0 || command_start > stop_time ||
+            !std::isfinite(command_before) || command_before < -0.04 || command_before > 0.04 ||
+            !std::isfinite(command_after) || command_after < -0.04 || command_after > 0.04 ||
             !std::isfinite(command_amplitude) || command_amplitude < 0.0 || command_amplitude > 0.04 ||
             !std::isfinite(command_frequency) || command_frequency <= 0.0 || command_frequency > 20.0 ||
             !std::isfinite(command_rate) || command_rate <= 0.0 || command_rate > 1.0 ||
