@@ -345,6 +345,73 @@ $("explorerChannel").onchange=renderExplorerChannel;
 
 refreshDatasets();
 (async()=>{try{const c=await api("/api/capabilities");$("dot").classList.toggle("ok",c.ready);$("engineStatus").textContent=c.ready?"EHSS 仿真内核已就绪":"仿真内核未就绪";if(!c.ready)$("error").textContent=c.error; }catch(e){$("engineStatus").textContent="服务连接失败";$("error").textContent=e.message}await refreshHistory()})();
-window.addEventListener("resize",()=>{if(latest)render(latest)});
+window.addEventListener("resize",()=>{if(latest)render(latest);resizeLiveCharts()});
+
+let livePolling=false;
+let liveAngle=0;
+function resizeLiveCharts(){
+ if(!liveHistory.length)return;
+ drawChart($("livePositionChart"),liveHistory.map(v=>v.time),liveHistory.map(v=>v.position),"#52b5a4");
+ drawChart($("livePressureChart"),liveHistory.map(v=>v.time),liveHistory.map(v=>v.pressure_a),"#5b9bd5");
+}
+let liveHistory=[];
+function paintLive(snapshot,state){
+ if(!snapshot)return;
+ $("liveTime").textContent=Number(snapshot.time).toFixed(3)+" s";
+ $("livePosition").textContent=fmt(snapshot.position)+" m";
+ $("livePressure").textContent=(snapshot.pressure_a/1e6).toFixed(3)+" / "+(snapshot.pressure_b/1e6).toFixed(3)+" MPa";
+ $("liveSpool").textContent=(snapshot.spool*1000).toFixed(3)+" mm";
+ const pistonOffset=Math.max(-34,Math.min(34,snapshot.position*850));
+ const spoolOffset=Math.max(-18,Math.min(18,snapshot.spool*3000));
+ $("pistonGroup").setAttribute("transform","translate("+pistonOffset.toFixed(2)+" 0)");
+ $("valveSpool").setAttribute("transform","translate("+spoolOffset.toFixed(2)+" 0)");
+ liveAngle=(liveAngle+Math.max(0.5,Math.abs(snapshot.pump_speed)*0.08))%360;
+ $("pumpRotor").setAttribute("transform","rotate("+liveAngle.toFixed(1)+" 190 172)");
+ const active=Math.abs(snapshot.flow_supply)>1e-8;
+ ["flowDot1","flowDot2","flowDot3"].forEach(id=>{$(id).style.opacity=active?"1":".15"});
+ $("liveDetail").textContent="指令 "+fmt(snapshot.command)+" m · 供油流量 "+fmt(snapshot.flow_supply)+" m³/s · 泵出口压力 "+fmt(snapshot.pump_pressure)+" Pa · 泵转速 "+fmt(snapshot.pump_speed)+" rad/s";
+ const statusNames={idle:"待机",running:"连续仿真运行中",paused:"已暂停",stopping:"正在停止",stopped:"已停止",completed:"仿真完成",failed:"仿真失败"};
+ $("liveStatus").textContent=(statusNames[state.status]||state.status)+" · "+Number(snapshot.time).toFixed(3)+" / "+Number(state.stop_time||0).toFixed(2)+" s · "+Number(state.speed||1).toFixed(1)+"×";
+ $("livePause").disabled=state.status!=="running";
+ $("liveResume").disabled=state.status!=="paused";
+ $("liveStop").disabled=!["running","paused","stopping"].includes(state.status);
+ $("liveStart").disabled=["running","paused","stopping"].includes(state.status);
+ if(state.status==="failed")$("liveStatus").textContent+=" · "+(state.error||"未知错误");
+}
+async function pollLive(){
+ if(livePolling)return;livePolling=true;
+ try{
+  const state=await api("/api/live/state");
+  if(Array.isArray(state.history)&&state.history.length)liveHistory=state.history;
+  paintLive(state.snapshot,state);
+  if(liveHistory.length)resizeLiveCharts();
+ }catch(e){$("liveStatus").textContent="连续仿真状态读取失败："+e.message}
+ finally{livePolling=false}
+}
+async function liveControl(action){
+ try{await api("/api/live/control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})});await pollLive()}
+ catch(e){$("liveStatus").textContent=e.message}
+}
+$("liveStart").onclick=async()=>{
+ $("liveStart").disabled=true;$("liveStatus").textContent="正在创建原生 C++ DAE 会话…";liveHistory=[];
+ try{
+  await api("/api/live/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+   profile:$("profile").value,stop_time:$("stop").value,speed:$("liveSpeed").value,
+   command_profile:$("commandProfile").value,command_start:$("commandStart").value,
+   command_before:$("commandBefore").value,command_after:$("commandAfter").value,
+   command_amplitude:$("commandAmplitude").value,command_frequency:$("commandFrequency").value,
+   command_rate:$("commandRate").value,command_phase:0,command_seed:Number($("commandSeed").value),
+   fault_type:$("faultType").value,fault_profile:$("faultProfile").value,
+   fault_start:$("faultStart").value,fault_end:$("faultEnd").value===""?null:$("faultEnd").value,
+   fault_severity:$("faultSeverity").value
+  })});
+  await pollLive();
+ }catch(e){$("liveStatus").textContent="启动失败："+e.message;$("liveStart").disabled=false}
+};
+$("livePause").onclick=()=>liveControl("pause");
+$("liveResume").onclick=()=>liveControl("resume");
+$("liveStop").onclick=()=>liveControl("stop");
+setInterval(pollLive,250);
+
 </script>
 </body></html>
