@@ -189,25 +189,34 @@ def audit_dataset(root: Path) -> dict:
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
             if metadata.get("schema_version") != manifest["schema_version"] or metadata.get("finite") is not True:
                 raise ValueError(f"场景 {scenario_id} 元数据协议或 finite 标记异常")
-            if metadata.get("scenario_id") != scenario_id:
-                raise ValueError(f"场景 {scenario_id} 元数据 ID 不一致")
+            if metadata.get("scenario_id") != scenario_id or metadata.get("split") != item["split"]:
+                raise ValueError(f"场景 {scenario_id} 元数据 ID 或 split 不一致")
             with timeseries_path.open("r", encoding="utf-8", newline="") as csv_stream:
                 reader = csv.DictReader(csv_stream)
                 fields = set(reader.fieldnames or [])
                 if not required_measurement.issubset(fields):
                     raise ValueError(f"场景 {scenario_id} 缺少测量通道")
-                if not any(name.startswith("truth_") for name in fields):
-                    raise ValueError(f"场景 {scenario_id} 缺少 truth 标签通道")
-                if required_measurement.intersection(name for name in fields if name.startswith("truth_")):
-                    raise ValueError(f"场景 {scenario_id} measurement/truth 字段混淆")
+                measurement_fields = {name for name in fields if name.startswith("measurement_") and not name.endswith(("_valid", "_updated"))}
+                truth_fields = {name for name in fields if name.startswith("truth_")}
+                if not truth_fields or measurement_fields & truth_fields:
+                    raise ValueError(f"场景 {scenario_id} measurement/truth 字段混淆或缺失")
+                validity_fields = {f"{name}_valid" for name in measurement_fields}
+                update_fields = {f"{name}_updated" for name in measurement_fields}
+                if not validity_fields.issubset(fields) or not update_fields.issubset(fields):
+                    raise ValueError(f"场景 {scenario_id} 缺少 measurement valid/updated 标记")
                 rows = 0
                 for row in reader:
                     rows += 1
-                    for name in fields:
-                        if name.startswith("truth_"):
-                            value = float(row[name])
-                            if not math.isfinite(value):
-                                raise ValueError(f"场景 {scenario_id} truth 通道 {name} 出现非有限值")
+                    for name in truth_fields:
+                        value = float(row[name])
+                        if not math.isfinite(value):
+                            raise ValueError(f"场景 {scenario_id} truth 通道 {name} 出现非有限值")
+                    for name in measurement_fields:
+                        valid = row[f"{name}_valid"]
+                        if valid not in ("0", "1"):
+                            raise ValueError(f"场景 {scenario_id} 测量有效性标记非法：{name}")
+                        if valid == "1" and not math.isfinite(float(row[name])):
+                            raise ValueError(f"场景 {scenario_id} 有效测量值非有限：{name}")
                 if rows != int(metadata.get("sample_count", -1)) or rows != int(item["sample_count"]):
                     raise ValueError(f"场景 {scenario_id} 采样数与索引/元数据不一致")
             scenario_count += 1
