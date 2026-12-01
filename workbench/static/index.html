@@ -143,6 +143,8 @@ $("compareRuns").onclick=compareSelected;
 async function refreshDatasets(){
  try{
   const data=await api("/api/datasets");
+  const previousDataset=$("explorerDataset").value;
+  $("explorerDataset").innerHTML="<option value=''>选择已生成的数据集</option>";
   if(!data.datasets.length){$("datasetJobs").className="empty";$("datasetJobs").textContent="暂无数据集任务";return}
   $("datasetJobs").className="";
   $("datasetJobs").innerHTML="";
@@ -159,6 +161,7 @@ async function refreshDatasets(){
    if(job.status==="completed"){const browse=document.createElement("button");browse.className="secondary";browse.textContent="浏览";browse.style.marginLeft="8px";browse.onclick=()=>openDatasetExplorer(job.dataset_id);right.appendChild(browse);const link=document.createElement("a");link.className="secondary";link.style.display="inline-block";link.style.marginLeft="8px";link.href="/api/datasets/"+job.dataset_id+"/download";link.textContent="下载 ZIP";right.appendChild(link);const option=document.createElement("option");option.value=job.dataset_id;option.textContent=job.name+" · "+job.dataset_id;$("explorerDataset").appendChild(option)}
    row.append(left,right);$("datasetJobs").appendChild(row);
   });
+  if(previousDataset&&Array.from($("explorerDataset").options).some(option=>option.value===previousDataset))$("explorerDataset").value=previousDataset;
  }catch(e){$("datasetJobs").textContent=e.message}
 }
 async function pollDataset(id){
@@ -179,6 +182,7 @@ $("generateDataset").onclick=async()=>{
 $("refreshDatasets").onclick=refreshDatasets;
 
 let explorerData=null;
+let explorerMetaBase="";
 async function openDatasetExplorer(datasetId){
  $("explorerDataset").value=datasetId;
  await loadExplorerScenarios();
@@ -207,7 +211,8 @@ async function loadExplorerScenario(){
   select.disabled=false;
   renderExplorerChannel();
   const meta=explorerData.scenario;
-  $("explorerMeta").textContent=meta.scenario_id+" · "+meta.split+" · "+meta.experiment_id+" · "+meta.task_id+" · "+meta.sample_count+" 个采样点";
+  explorerMetaBase=meta.scenario_id+" · "+meta.split+" · "+meta.experiment_id+" · "+meta.task_id+" · "+meta.sample_count+" 个采样点";
+  $("explorerMeta").textContent=explorerMetaBase;
   $("explorerNotice").textContent=view==="measurement"?"当前仅加载 measurement_* 测量数据及 valid/updated 标记，可作为诊断算法输入。":"当前仅加载 truth_* 真值标签，专用于监督标签、结果解释和评估；不得作为诊断算法输入。";
  }catch(e){$("explorerMeta").textContent=e.message}
 }
@@ -218,7 +223,7 @@ function renderExplorerChannel(){
  drawChart($("explorerChart"),explorerData.time,item.values,explorerData.view==="measurement"?"#52b5a4":"#d6a45c");
  if(explorerData.view==="measurement"&&item.valid){
   const valid=item.valid.filter(Boolean).length,updated=item.updated.filter(Boolean).length,total=item.valid.length;
-  $("explorerMeta").textContent+=" · 有效率 "+(100*valid/Math.max(total,1)).toFixed(1)+"% · 更新率 "+(100*updated/Math.max(total,1)).toFixed(1)+"%";
+  $("explorerMeta").textContent=explorerMetaBase+" · 有效率 "+(100*valid/Math.max(total,1)).toFixed(1)+"% · 更新率 "+(100*updated/Math.max(total,1)).toFixed(1)+"%";
  }
 }
 $("explorerDataset").onchange=loadExplorerScenarios;
