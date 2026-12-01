@@ -44,6 +44,9 @@ def cli_path(build_dir: Path) -> Path:
     candidate = build_dir / name
     if candidate.is_file():
         return candidate
+    candidate = build_dir / "Release" / name
+    if candidate.is_file():
+        return candidate
     candidate = build_dir / "bin" / name
     if candidate.is_file():
         return candidate
