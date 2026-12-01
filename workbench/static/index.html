@@ -158,7 +158,7 @@ async function refreshDatasets(){
    const right=document.createElement("div");
    const badge=document.createElement("span");badge.className="status-pill "+(job.status==="completed"?"done":job.status==="failed"?"failed":"");badge.textContent=job.status==="completed"?"验收通过":job.status==="failed"?"失败":"生成中";
    right.appendChild(badge);
-   if(job.status==="completed"){const browse=document.createElement("button");browse.className="secondary";browse.textContent="浏览";browse.style.marginLeft="8px";browse.onclick=()=>openDatasetExplorer(job.dataset_id);right.appendChild(browse);const link=document.createElement("a");link.className="secondary";link.style.display="inline-block";link.style.marginLeft="8px";link.href="/api/datasets/"+job.dataset_id+"/download";link.textContent="下载 ZIP";right.appendChild(link);const option=document.createElement("option");option.value=job.dataset_id;option.textContent=job.name+" · "+job.dataset_id;$("explorerDataset").appendChild(option)}
+   if(job.status==="completed"){const browse=document.createElement("button");browse.className="secondary";browse.textContent="浏览";browse.style.marginLeft="8px";browse.onclick=()=>openDatasetExplorer(job.dataset_id);right.appendChild(browse);const details=document.createElement("details");const title=document.createElement("summary");title.textContent="质量统计";details.appendChild(title);for(const [label,values] of [["数据划分",job.audit.splits],["任务剖面",job.audit.task_profiles],["故障类别",job.audit.fault_modes],["全量测量有效率",job.audit.measurement_valid_ratio],["全量测量更新率",job.audit.measurement_update_ratio]]){const h=document.createElement("h3");h.textContent=label;details.appendChild(h);for(const [key,value] of Object.entries(values||{})){const line=document.createElement("div");line.textContent=key+"： "+(label.endsWith("率")?(100*value).toFixed(2)+"%":value);details.appendChild(line)}}left.appendChild(details);const link=document.createElement("a");link.className="secondary";link.style.display="inline-block";link.style.marginLeft="8px";link.href="/api/datasets/"+job.dataset_id+"/download";link.textContent="下载 ZIP";right.appendChild(link);const option=document.createElement("option");option.value=job.dataset_id;option.textContent=job.name+" · "+job.dataset_id;$("explorerDataset").appendChild(option)}
    row.append(left,right);$("datasetJobs").appendChild(row);
   });
   if(previousDataset&&Array.from($("explorerDataset").options).some(option=>option.value===previousDataset))$("explorerDataset").value=previousDataset;
@@ -183,6 +183,7 @@ $("refreshDatasets").onclick=refreshDatasets;
 
 let explorerData=null;
 let explorerMetaBase="";
+let explorerRequest=0;
 async function openDatasetExplorer(datasetId){
  $("explorerDataset").value=datasetId;
  await loadExplorerScenarios();
@@ -190,6 +191,7 @@ async function openDatasetExplorer(datasetId){
 }
 async function loadExplorerScenarios(){
  const id=$("explorerDataset").value;
+ ++explorerRequest; explorerData=null; $("explorerChannel").disabled=true; $("explorerChart").getContext("2d").clearRect(0,0,$("explorerChart").width,$("explorerChart").height);
  $("explorerScenario").innerHTML="<option value=''>正在读取场景…</option>";
  $("explorerScenario").disabled=true;
  if(!id)return;
@@ -205,14 +207,18 @@ async function loadExplorerScenario(){
  const id=$("explorerDataset").value,scenario=$("explorerScenario").value,view=$("explorerView").value;
  if(!id||!scenario)return;
  try{
-  explorerData=await api("/api/datasets/"+id+"/scenarios/"+scenario+"?view="+view);
+  const request=++explorerRequest; explorerData=null; $("explorerChannel").disabled=true;
+  $("explorerChart").getContext("2d").clearRect(0,0,$("explorerChart").width,$("explorerChart").height);
+  const result=await api("/api/datasets/"+id+"/scenarios/"+scenario+"?view="+view);
+  if(request!==explorerRequest)return;
+  explorerData=result;
   const select=$("explorerChannel");select.innerHTML="";
   Object.entries(explorerData.channels).forEach(([key,value])=>{const option=document.createElement("option");option.value=key;option.textContent=value.label+" · "+key;select.appendChild(option)});
   select.disabled=false;
-  renderExplorerChannel();
   const meta=explorerData.scenario;
   explorerMetaBase=meta.scenario_id+" · "+meta.split+" · "+meta.experiment_id+" · "+meta.task_id+" · "+meta.sample_count+" 个采样点";
   $("explorerMeta").textContent=explorerMetaBase;
+  renderExplorerChannel();
   $("explorerNotice").textContent=view==="measurement"?"当前仅加载 measurement_* 测量数据及 valid/updated 标记，可作为诊断算法输入。":"当前仅加载 truth_* 真值标签，专用于监督标签、结果解释和评估；不得作为诊断算法输入。";
  }catch(e){$("explorerMeta").textContent=e.message}
 }
@@ -220,10 +226,10 @@ function renderExplorerChannel(){
  if(!explorerData)return;
  const key=$("explorerChannel").value,item=explorerData.channels[key];if(!item)return;
  $("explorerTitle").textContent=item.label+" · "+key;
- drawChart($("explorerChart"),explorerData.time,item.values,explorerData.view==="measurement"?"#52b5a4":"#d6a45c");
+ drawChart($("explorerChart"),explorerData.time,item.values.map((v,i)=>item.valid&&!item.valid[i]?null:v),explorerData.view==="measurement"?"#52b5a4":"#d6a45c");
  if(explorerData.view==="measurement"&&item.valid){
   const valid=item.valid.filter(Boolean).length,updated=item.updated.filter(Boolean).length,total=item.valid.length;
-  $("explorerMeta").textContent=explorerMetaBase+" · 有效率 "+(100*valid/Math.max(total,1)).toFixed(1)+"% · 更新率 "+(100*updated/Math.max(total,1)).toFixed(1)+"%";
+  $("explorerMeta").textContent=explorerMetaBase+" · 显示采样有效率 "+(100*valid/Math.max(total,1)).toFixed(1)+"% · 显示采样更新率 "+(100*updated/Math.max(total,1)).toFixed(1)+"%";
  }
 }
 $("explorerDataset").onchange=loadExplorerScenarios;
