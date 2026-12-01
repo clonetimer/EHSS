@@ -79,6 +79,18 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 <button class="primary" id="generateDataset">生成诊断数据集</button><div id="datasetError" class="error"></div>
 <div id="datasetJobs" style="margin-top:14px" class="empty">正在读取数据集记录…</div>
 </div>
+<div class="panel" id="datasetExplorer">
+<h2>数据集场景浏览</h2>
+<div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+<div class="field"><label for="explorerDataset">数据集</label><select id="explorerDataset"><option value="">选择已生成的数据集</option></select></div>
+<div class="field"><label for="explorerScenario">场景</label><select id="explorerScenario" disabled><option value="">先选择数据集</option></select></div>
+<div class="field"><label for="explorerView">数据视图</label><select id="explorerView"><option value="measurement">测量数据（诊断输入）</option><option value="truth">真值数据（标签/评估专用）</option></select></div>
+</div>
+<div class="field"><label for="explorerChannel">物理通道</label><select id="explorerChannel" disabled><option value="">先选择场景</option></select></div>
+<div class="notice" id="explorerNotice">测量视图只展示 measurement_* 及有效性/更新标记；真值视图单独读取 truth_*，不得作为诊断算法输入。</div>
+<div id="explorerMeta" class="muted" style="font-size:11px;margin:10px 0">选择数据集和场景后查看通道时序。</div>
+<div class="chart-card"><h3 id="explorerTitle">场景时序</h3><canvas id="explorerChart" style="width:100%;height:240px;display:block"></canvas></div>
+</div>
 </section>
 </main>
 <script>
@@ -144,7 +156,7 @@ async function refreshDatasets(){
    const right=document.createElement("div");
    const badge=document.createElement("span");badge.className="status-pill "+(job.status==="completed"?"done":job.status==="failed"?"failed":"");badge.textContent=job.status==="completed"?"验收通过":job.status==="failed"?"失败":"生成中";
    right.appendChild(badge);
-   if(job.status==="completed"){const link=document.createElement("a");link.className="secondary";link.style.display="inline-block";link.style.marginLeft="8px";link.href="/api/datasets/"+job.dataset_id+"/download";link.textContent="下载 ZIP";right.appendChild(link)}
+   if(job.status==="completed"){const browse=document.createElement("button");browse.className="secondary";browse.textContent="浏览";browse.style.marginLeft="8px";browse.onclick=()=>openDatasetExplorer(job.dataset_id);right.appendChild(browse);const link=document.createElement("a");link.className="secondary";link.style.display="inline-block";link.style.marginLeft="8px";link.href="/api/datasets/"+job.dataset_id+"/download";link.textContent="下载 ZIP";right.appendChild(link);const option=document.createElement("option");option.value=job.dataset_id;option.textContent=job.name+" · "+job.dataset_id;$("explorerDataset").appendChild(option)}
    row.append(left,right);$("datasetJobs").appendChild(row);
   });
  }catch(e){$("datasetJobs").textContent=e.message}
@@ -165,6 +177,55 @@ $("generateDataset").onclick=async()=>{
  }catch(e){$("datasetError").textContent=e.message;$("generateDataset").disabled=false;$("generateDataset").textContent="生成诊断数据集"}
 };
 $("refreshDatasets").onclick=refreshDatasets;
+
+let explorerData=null;
+async function openDatasetExplorer(datasetId){
+ $("explorerDataset").value=datasetId;
+ await loadExplorerScenarios();
+ document.getElementById("datasetExplorer").scrollIntoView({behavior:"smooth",block:"start"});
+}
+async function loadExplorerScenarios(){
+ const id=$("explorerDataset").value;
+ $("explorerScenario").innerHTML="<option value=''>正在读取场景…</option>";
+ $("explorerScenario").disabled=true;
+ if(!id)return;
+ try{
+  const data=await api("/api/datasets/"+id+"/scenarios");
+  $("explorerScenario").innerHTML="";
+  data.scenarios.forEach(item=>{const option=document.createElement("option");option.value=item.scenario_id;option.textContent=item.scenario_id+" · "+item.split+" · "+item.sample_count+" 点";$("explorerScenario").appendChild(option)});
+  $("explorerScenario").disabled=false;
+  await loadExplorerScenario();
+ }catch(e){$("explorerMeta").textContent=e.message}
+}
+async function loadExplorerScenario(){
+ const id=$("explorerDataset").value,scenario=$("explorerScenario").value,view=$("explorerView").value;
+ if(!id||!scenario)return;
+ try{
+  explorerData=await api("/api/datasets/"+id+"/scenarios/"+scenario+"?view="+view);
+  const select=$("explorerChannel");select.innerHTML="";
+  Object.entries(explorerData.channels).forEach(([key,value])=>{const option=document.createElement("option");option.value=key;option.textContent=value.label+" · "+key;select.appendChild(option)});
+  select.disabled=false;
+  renderExplorerChannel();
+  const meta=explorerData.scenario;
+  $("explorerMeta").textContent=meta.scenario_id+" · "+meta.split+" · "+meta.experiment_id+" · "+meta.task_id+" · "+meta.sample_count+" 个采样点";
+  $("explorerNotice").textContent=view==="measurement"?"当前仅加载 measurement_* 测量数据及 valid/updated 标记，可作为诊断算法输入。":"当前仅加载 truth_* 真值标签，专用于监督标签、结果解释和评估；不得作为诊断算法输入。";
+ }catch(e){$("explorerMeta").textContent=e.message}
+}
+function renderExplorerChannel(){
+ if(!explorerData)return;
+ const key=$("explorerChannel").value,item=explorerData.channels[key];if(!item)return;
+ $("explorerTitle").textContent=item.label+" · "+key;
+ drawChart($("explorerChart"),explorerData.time,item.values,explorerData.view==="measurement"?"#52b5a4":"#d6a45c");
+ if(explorerData.view==="measurement"&&item.valid){
+  const valid=item.valid.filter(Boolean).length,updated=item.updated.filter(Boolean).length,total=item.valid.length;
+  $("explorerMeta").textContent+=" · 有效率 "+(100*valid/Math.max(total,1)).toFixed(1)+"% · 更新率 "+(100*updated/Math.max(total,1)).toFixed(1)+"%";
+ }
+}
+$("explorerDataset").onchange=loadExplorerScenarios;
+$("explorerScenario").onchange=loadExplorerScenario;
+$("explorerView").onchange=loadExplorerScenario;
+$("explorerChannel").onchange=renderExplorerChannel;
+
 refreshDatasets();
 (async()=>{try{const c=await api("/api/capabilities");$("dot").classList.toggle("ok",c.ready);$("engineStatus").textContent=c.ready?"EHSS 仿真内核已就绪":"仿真内核未就绪";if(!c.ready)$("error").textContent=c.error; }catch(e){$("engineStatus").textContent="服务连接失败";$("error").textContent=e.message}await refreshHistory()})();
 window.addEventListener("resize",()=>{if(latest)render(latest)});
