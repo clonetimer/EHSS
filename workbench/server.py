@@ -18,6 +18,8 @@ import sys
 import threading
 import time
 import uuid
+import zipfile
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -25,6 +27,16 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).resolve().parent / "static"
 RUNS = ROOT / "results" / "workbench"
+DATASETS = RUNS / "datasets"
+NATIVE_LOCK = threading.Lock()
+DATASET_LOCK = threading.Lock()
+DATASET_RUNNING = False
+DATASET_MODES = {
+    "default": ("默认诊断集", []),
+    "identifiability": ("单激励可辨识性集", ["--identifiability"]),
+    "designed": ("多激励可辨识性集", ["--identifiability-designed"]),
+    "classification": ("分类训练评估集", ["--classification"]),
+}
 CHANNELS = {
     "position": ("position", "位移", "m"),
     "velocity": ("velocity", "速度", "m/s"),
@@ -118,6 +130,204 @@ def load_run(run_dir: Path) -> dict:
     }
 
 
+
+
+def dataset_cli_path(build_dir: Path) -> Path:
+    name = "ehss_dataset_cli.exe" if os.name == "nt" else "ehss_dataset_cli"
+    for candidate in (build_dir / name, build_dir / "Release" / name, build_dir / "bin" / name):
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(f"找不到 {name}：请先构建 EHSS")
+
+
+def write_json_atomic(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(path)
+
+
+def audit_dataset(root: Path) -> dict:
+    manifest_path = root / "dataset_manifest.json"
+    index_path = root / "scenario_index.csv"
+    if not manifest_path.is_file() or not index_path.is_file():
+        raise ValueError("数据集缺少 manifest 或 scenario_index")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("schema_version") != "ehss-diagnosis-dataset/1.3":
+        raise ValueError("数据集协议版本不匹配")
+    if manifest.get("finite") is not True:
+        raise ValueError("C++ 数据集生成器报告存在非有限结果")
+    required_measurement = {
+        f"measurement_{name}" for name in (
+            "position_m", "velocity_m_s", "pressure_a_pa", "pressure_b_pa",
+            "temperature_a_k", "temperature_b_k", "supply_pressure_pa",
+            "supply_flow_m3_s", "valve_spool_m", "valve_current_a", "pump_speed_rad_s",
+        )
+    }
+    scenario_count = 0
+    sample_count = 0
+    splits: dict[str, int] = {}
+    fault_scenarios = 0
+    seen: set[str] = set()
+    with index_path.open("r", encoding="utf-8", newline="") as stream:
+        index = csv.DictReader(stream)
+        expected = {"scenario_id", "split", "sample_count", "finite", "path"}
+        if not expected.issubset(set(index.fieldnames or [])):
+            raise ValueError("scenario_index 缺少必需字段")
+        for item in index:
+            scenario_id = item["scenario_id"]
+            if not scenario_id or scenario_id in seen:
+                raise ValueError(f"场景 ID 为空或重复：{scenario_id}")
+            seen.add(scenario_id)
+            if item["finite"] != "1":
+                raise ValueError(f"场景 {scenario_id} 非有限")
+            scenario_dir = root / "scenarios" / scenario_id
+            metadata_path = scenario_dir / "metadata.json"
+            timeseries_path = scenario_dir / "timeseries.csv"
+            if not metadata_path.is_file() or not timeseries_path.is_file():
+                raise ValueError(f"场景 {scenario_id} 缺少 metadata 或 timeseries")
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            if metadata.get("schema_version") != manifest["schema_version"] or metadata.get("finite") is not True:
+                raise ValueError(f"场景 {scenario_id} 元数据协议或 finite 标记异常")
+            if metadata.get("scenario_id") != scenario_id:
+                raise ValueError(f"场景 {scenario_id} 元数据 ID 不一致")
+            with timeseries_path.open("r", encoding="utf-8", newline="") as csv_stream:
+                reader = csv.DictReader(csv_stream)
+                fields = set(reader.fieldnames or [])
+                if not required_measurement.issubset(fields):
+                    raise ValueError(f"场景 {scenario_id} 缺少测量通道")
+                if not any(name.startswith("truth_") for name in fields):
+                    raise ValueError(f"场景 {scenario_id} 缺少 truth 标签通道")
+                if required_measurement.intersection(name for name in fields if name.startswith("truth_")):
+                    raise ValueError(f"场景 {scenario_id} measurement/truth 字段混淆")
+                rows = 0
+                for row in reader:
+                    rows += 1
+                    for name in fields:
+                        if name.startswith("truth_"):
+                            value = float(row[name])
+                            if not math.isfinite(value):
+                                raise ValueError(f"场景 {scenario_id} truth 通道 {name} 出现非有限值")
+                if rows != int(metadata.get("sample_count", -1)) or rows != int(item["sample_count"]):
+                    raise ValueError(f"场景 {scenario_id} 采样数与索引/元数据不一致")
+            scenario_count += 1
+            sample_count += rows
+            split = item["split"]
+            splits[split] = splits.get(split, 0) + 1
+            if metadata.get("faults"):
+                fault_scenarios += 1
+    if scenario_count != int(manifest.get("scenario_count", -1)):
+        raise ValueError("manifest 场景数与索引不一致")
+    if sample_count != int(manifest.get("sample_count", -1)):
+        raise ValueError("manifest 样本数与索引不一致")
+    return {
+        "passed": True,
+        "schema_version": manifest["schema_version"],
+        "scenario_count": scenario_count,
+        "sample_count": sample_count,
+        "fault_scenarios": fault_scenarios,
+        "splits": splits,
+        "measurement_truth_separated": True,
+        "truth_values_finite": True,
+    }
+
+
+def build_dataset_archive(root: Path, archive_path: Path, audit: dict) -> dict:
+    files = sorted(path for path in root.rglob("*") if path.is_file() and path.name not in {"workbench_audit.json", "dataset.zip"})
+    checksums = {}
+    for path in files:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        checksums[path.relative_to(root).as_posix()] = digest.hexdigest()
+    audit_payload = {**audit, "sha256": checksums}
+    write_json_atomic(root / "workbench_audit.json", audit_payload)
+    with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        for path in sorted(p for p in root.rglob("*") if p.is_file() and p != archive_path):
+            archive.write(path, path.relative_to(root.parent).as_posix())
+    return audit_payload
+
+
+def dataset_worker(job_id: str, executable: Path, mode: str, stop: float, output_dt: float,
+                   scenario_id: str | None, expected_scenarios: int) -> None:
+    global DATASET_RUNNING
+    job_dir = DATASETS / job_id
+    output_dir = job_dir / "dataset"
+    job_path = job_dir / "job.json"
+    started = time.time()
+    state = {
+        "dataset_id": job_id, "name": DATASET_MODES[mode][0], "mode": mode,
+        "status": "running", "scenario_count_expected": expected_scenarios,
+        "stop_time": stop, "output_dt": output_dt, "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    write_json_atomic(job_path, state)
+    command = [str(executable), "--output", str(output_dir), "--stop", str(stop), "--output-dt", str(output_dt)]
+    command.extend(DATASET_MODES[mode][1])
+    if scenario_id:
+        command.extend(["--scenario", scenario_id])
+    try:
+        with NATIVE_LOCK:
+            completed = subprocess.run(command, cwd=ROOT, capture_output=True, text=True,
+                                       timeout=3600, check=False)
+        (job_dir / "generator.log").write_text(
+            (completed.stdout or "") + "\n" + (completed.stderr or ""), encoding="utf-8"
+        )
+        if completed.returncode != 0:
+            raise RuntimeError((completed.stderr or completed.stdout or "数据集生成失败")[-5000:])
+        audit = audit_dataset(output_dir)
+        archive_path = job_dir / "dataset.zip"
+        audit = build_dataset_archive(output_dir, archive_path, audit)
+        state.update({
+            "status": "completed", "audit": audit,
+            "elapsed_seconds": round(time.time() - started, 3),
+            "archive_size_bytes": archive_path.stat().st_size,
+            "download_url": f"/api/datasets/{job_id}/download",
+        })
+    except Exception as exc:
+        state.update({"status": "failed", "error": str(exc), "elapsed_seconds": round(time.time() - started, 3)})
+    finally:
+        write_json_atomic(job_path, state)
+        with DATASET_LOCK:
+            DATASET_RUNNING = False
+
+
+def prepare_dataset_job(payload: dict, build_dir: Path) -> dict:
+    mode = payload.get("mode", "default")
+    if mode not in DATASET_MODES:
+        raise ValueError("不支持的数据集模式")
+    stop = finite_number(payload.get("stop_time", 0.8), "数据集仿真时长", 0.05, 3.0)
+    output_dt = finite_number(payload.get("output_dt", 0.01), "数据集输出间隔", 0.001, 0.05)
+    if stop / output_dt > 3000:
+        raise ValueError("单场景采样点数不能超过 3001")
+    scenario_id = payload.get("scenario_id") or None
+    if scenario_id is not None and (not isinstance(scenario_id, str) or not scenario_id.replace("_", "").isalnum()):
+        raise ValueError("场景 ID 格式无效")
+    executable = dataset_cli_path(build_dir)
+    list_command = [str(executable), "--list", "--stop", str(stop), "--output-dt", str(output_dt)]
+    list_command.extend(DATASET_MODES[mode][1])
+    listed = subprocess.run(list_command, cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
+    if listed.returncode != 0:
+        raise RuntimeError((listed.stderr or listed.stdout or "无法读取场景清单")[-3000:])
+    scenario_ids = [line.strip() for line in listed.stdout.splitlines() if line.strip()]
+    if scenario_id:
+        scenario_ids = [value for value in scenario_ids if value == scenario_id]
+        if not scenario_ids:
+            raise ValueError("指定场景不属于当前数据集模式")
+    scenario_count = len(scenario_ids)
+    if scenario_count == 0:
+        raise ValueError("当前模式没有可生成场景")
+    if scenario_count > 1000:
+        raise ValueError(f"本地工作台单批最多生成 1000 个场景；当前模式需要 {scenario_count} 个")
+    estimated_samples = scenario_count * (math.ceil(stop / output_dt) + 1)
+    if estimated_samples > 2_000_000:
+        raise ValueError(f"预计采样点 {estimated_samples} 超过工作台单批上限 2000000")
+    return {
+        "executable": executable, "mode": mode, "stop": stop, "output_dt": output_dt,
+        "scenario_id": scenario_id, "scenario_count": scenario_count,
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     build_dir: Path = ROOT / "build-release"
 
@@ -134,7 +344,44 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if path == "/api/datasets":
+            DATASETS.mkdir(parents=True, exist_ok=True)
+            jobs = []
+            for job_path in sorted(DATASETS.glob("*/job.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+                try:
+                    jobs.append(json.loads(job_path.read_text(encoding="utf-8")))
+                except (OSError, json.JSONDecodeError):
+                    continue
+            self.send_json({"datasets": jobs[:30]})
+            return
+        if path.startswith("/api/datasets/"):
+            parts = path.strip("/").split("/")
+            if len(parts) not in (3, 4) or not parts[2].isalnum():
+                self.send_json({"error": "无效的数据集 ID"}, 400)
+                return
+            job_dir = DATASETS / parts[2]
+            if len(parts) == 4 and parts[3] == "download":
+                archive = job_dir / "dataset.zip"
+                if not archive.is_file():
+                    self.send_json({"error": "数据集压缩包尚未生成"}, 404)
+                    return
+                body = archive.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Disposition", f'attachment; filename="EHSS_dataset_{parts[2]}.zip"')
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            try:
+                self.send_json(json.loads((job_dir / "job.json").read_text(encoding="utf-8")))
+            except FileNotFoundError:
+                self.send_json({"error": "数据集任务不存在"}, 404)
+            except (OSError, json.JSONDecodeError) as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
         if path == "/api/capabilities":
             try:
                 executable = str(cli_path(self.build_dir))
@@ -209,7 +456,45 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         global RUNNING
-        if urlparse(self.path).path != "/api/runs":
+        request_path = urlparse(self.path).path
+        if request_path == "/api/datasets":
+            global DATASET_RUNNING
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 16_384:
+                    raise ValueError("请求体大小无效")
+                payload = json.loads(self.rfile.read(length))
+                prepared = prepare_dataset_job(payload, self.build_dir)
+            except (ValueError, TypeError, json.JSONDecodeError, FileNotFoundError, RuntimeError, subprocess.SubprocessError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+                return
+            with DATASET_LOCK:
+                if DATASET_RUNNING:
+                    self.send_json({"error": "已有数据集生成任务正在运行"}, 409)
+                    return
+                DATASET_RUNNING = True
+            job_id = uuid.uuid4().hex[:12]
+            job_dir = DATASETS / job_id
+            job_dir.mkdir(parents=True, exist_ok=False)
+            write_json_atomic(job_dir / "job.json", {
+                "dataset_id": job_id, "name": DATASET_MODES[prepared["mode"]][0],
+                "mode": prepared["mode"], "status": "queued",
+                "scenario_count_expected": prepared["scenario_count"],
+                "stop_time": prepared["stop"], "output_dt": prepared["output_dt"],
+                "scenario_filter": prepared["scenario_id"],
+                "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            })
+            worker = threading.Thread(
+                target=dataset_worker,
+                args=(job_id, prepared["executable"], prepared["mode"], prepared["stop"],
+                      prepared["output_dt"], prepared["scenario_id"], prepared["scenario_count"]),
+                daemon=True,
+            )
+            worker.start()
+            self.send_json({"dataset_id": job_id, "status": "queued",
+                            "scenario_count_expected": prepared["scenario_count"]}, 202)
+            return
+        if request_path != "/api/runs":
             self.send_json({"error": "接口不存在"}, 404)
             return
         try:
@@ -286,10 +571,11 @@ class Handler(BaseHTTPRequestHandler):
                 "--fault-severity", str(fault_severity),
             ])
         try:
-            completed = subprocess.run(
-                command, cwd=ROOT, capture_output=True, text=True,
-                timeout=max(60.0, stop * 30.0), check=False,
-            )
+            with NATIVE_LOCK:
+                completed = subprocess.run(
+                    command, cwd=ROOT, capture_output=True, text=True,
+                    timeout=max(60.0, stop * 30.0), check=False,
+                )
             if completed.returncode != 0:
                 raise RuntimeError((completed.stderr or completed.stdout or "EHSS 仿真失败")[-4000:])
             result = load_run(run_dir)
