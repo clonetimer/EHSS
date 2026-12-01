@@ -337,16 +337,63 @@ const $=id=>document.getElementById(id);
  const sim=document.createElement("section");sim.id="simulationTab";sim.className="tab-panel";
  const layout=document.createElement("div");layout.className="sim-layout";
  const results=document.createElement("div");results.className="sim-results";
- layout.append(aside,results);sim.appendChild(layout);results.append(cards[0],cards[1]);
+ layout.append(aside,results);sim.appendChild(layout);
+
+ const resultNav=document.createElement("div");resultNav.className="result-subtabs";
+ const resultBody=document.createElement("div");resultBody.className="result-body";
+ const resultSummary=document.createElement("section");resultSummary.className="result-subpanel active";resultSummary.dataset.resultPanel="summary";
+ const resultCharts=document.createElement("section");resultCharts.className="result-subpanel";resultCharts.dataset.resultPanel="charts";
+ resultSummary.appendChild(cards[0]);resultCharts.appendChild(cards[1]);
+ [["summary","结果摘要"],["charts","物理量曲线"]].forEach(([id,label],index)=>{
+  const button=document.createElement("button");button.type="button";button.className="result-subtab"+(index===0?" active":"");button.textContent=label;
+  button.onclick=()=>{resultNav.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===button));resultBody.querySelectorAll(".result-subpanel").forEach(x=>x.classList.toggle("active",x.dataset.resultPanel===id));if(id==="charts"&&latest)render(latest)};
+  resultNav.appendChild(button);
+ });
+ resultBody.append(resultSummary,resultCharts);results.append(resultNav,resultBody);
+
  const history=document.createElement("section");history.id="historyTab";history.className="tab-panel";history.appendChild(cards[2]);
- const datasets=document.createElement("section");datasets.id="datasetTab";datasets.className="tab-panel";datasets.append(cards[3],cards[4]);
+ const datasets=document.createElement("section");datasets.id="datasetTab";datasets.className="tab-panel";
+ const datasetNav=document.createElement("div");datasetNav.className="dataset-subtabs";
+ const datasetGenerate=document.createElement("section");datasetGenerate.className="dataset-subpanel active";datasetGenerate.dataset.datasetPanel="generate";
+ const datasetBrowse=document.createElement("section");datasetBrowse.className="dataset-subpanel";datasetBrowse.dataset.datasetPanel="browse";
+ datasetGenerate.appendChild(cards[3]);datasetBrowse.appendChild(cards[4]);
+ [["generate","生成任务"],["browse","场景浏览"]].forEach(([id,label],index)=>{
+  const button=document.createElement("button");button.type="button";button.className="dataset-subtab"+(index===0?" active":"");button.textContent=label;
+  button.onclick=()=>{datasetNav.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===button));datasets.querySelectorAll(".dataset-subpanel").forEach(x=>x.classList.toggle("active",x.dataset.datasetPanel===id));if(id==="browse"&&explorerData)renderExplorerChannel()};
+  datasetNav.appendChild(button);
+ });
+ datasets.append(datasetNav,datasetGenerate,datasetBrowse);
  main.append(sim,history,datasets);content.remove();
+
+ const configTitle=aside.querySelector("h2");
+ const configNav=document.createElement("div");configNav.className="config-subtabs";
+ const configContent=document.createElement("div");configContent.className="config-tab-content";
+ const configFooter=document.createElement("div");configFooter.className="config-actionbar";
+ const groups=[
+  {id:"model",label:"模型",fields:["profile","stop","dt"]},
+  {id:"excitation",label:"激励",fields:["commandProfile","commandStart","commandBefore","commandAfter","commandAmplitude","commandFrequency","commandRate","commandSeed"]},
+  {id:"fault",label:"故障",fields:["faultType","faultSeverity","faultStart","faultEnd","faultProfile"]}
+ ];
+ groups.forEach((group,index)=>{
+  const panel=document.createElement("section");panel.className="config-subpanel"+(index===0?" active":"");panel.dataset.configPanel=group.id;
+  group.fields.forEach(id=>{const field=aside.querySelector("#"+id)?.closest(".field");if(field)panel.appendChild(field)});
+  if(group.id==="excitation"){const heading=Array.from(aside.querySelectorAll("h3")).find(x=>x.textContent.includes("作动器激励"));if(heading)panel.insertBefore(heading,panel.firstChild)}
+  if(group.id==="fault"){const heading=Array.from(aside.querySelectorAll("h3")).find(x=>x.textContent.includes("单故障实验"));if(heading)panel.insertBefore(heading,panel.firstChild);const notice=aside.querySelector(".notice");if(notice)panel.appendChild(notice)}
+  configContent.appendChild(panel);
+  const button=document.createElement("button");button.type="button";button.className="config-subtab"+(index===0?" active":"");button.textContent=group.label;
+  button.onclick=()=>{configNav.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===button));configContent.querySelectorAll(".config-subpanel").forEach(x=>x.classList.toggle("active",x.dataset.configPanel===group.id))};
+  configNav.appendChild(button);
+ });
+ const runButton=aside.querySelector("#run"),error=aside.querySelector("#error");
+ configFooter.append(runButton,error);
+ aside.replaceChildren(configTitle,configNav,configContent,configFooter);
+
  document.querySelectorAll(".tab-button").forEach(button=>button.addEventListener("click",()=>{
   document.querySelectorAll(".tab-button").forEach(item=>item.classList.toggle("active",item===button));
-  document.querySelectorAll(".tab-panel").forEach(panel=>panel.classList.toggle("active",panel.id===button.dataset.tab));
+  document.querySelectorAll("main>.tab-panel").forEach(panel=>panel.classList.toggle("active",panel.id===button.dataset.tab));
   if(latest&&button.dataset.tab==="simulationTab")render(latest);
-  if(explorerData&&button.dataset.tab==="datasetTab")renderExplorerChannel();
-  if(button.dataset.tab==="deviceTab")resizeLiveCharts();
+  if(explorerData&&button.dataset.tab==="datasetTab"&&datasetBrowse.classList.contains("active"))renderExplorerChannel();
+  if(button.dataset.tab==="liveTab")resizeLiveCharts();
  }));
 })();
 
