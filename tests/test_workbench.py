@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""End-to-end smoke test for the local EHSS web workbench."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+PORT = int(os.environ.get("EHSS_WORKBENCH_TEST_PORT", "18765"))
+BASE = f"http://127.0.0.1:{PORT}"
+
+
+def request(path: str, payload: dict | None = None) -> dict:
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    req = Request(BASE + path, data=data, headers={"Content-Type": "application/json"})
+    with urlopen(req, timeout=90) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def main() -> int:
+    server = subprocess.Popen(
+        [sys.executable, str(ROOT / "workbench" / "server.py"),
+         "--build-dir", str(ROOT / "build"), "--port", str(PORT)],
+        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    try:
+        capabilities = None
+        for _ in range(60):
+            if server.poll() is not None:
+                output = server.stdout.read() if server.stdout else ""
+                raise RuntimeError(f"workbench server exited early:\n{output}")
+            try:
+                capabilities = request("/api/capabilities")
+                break
+            except (URLError, TimeoutError):
+                time.sleep(0.25)
+        assert capabilities is not None, "workbench server did not become ready"
+        assert capabilities["ready"], capabilities.get("error")
+        assert capabilities["engine"] == "EHSS C++ Thermal Liquid DAE"
+        assert capabilities["fault_injection"] is False
+
+        result = request("/api/runs", {
+            "profile": "simscape", "stop_time": 0.05, "output_dt": 0.005,
+        })
+        run = result["run"]
+        assert run["status"] == "completed"
+        assert run["finite"] is True
+        assert run["sample_count"] >= 2
+        assert len(result["time"]) >= 2
+        assert len(result["series"]["position"]["values"]) == len(result["time"])
+        assert result["series"]["pressure_a"]["unit"] == "Pa"
+
+        history = request("/api/runs")
+        assert any(item["run_id"] == run["run_id"] for item in history["runs"])
+        restored = request("/api/runs/" + run["run_id"])
+        assert restored["run"]["run_id"] == run["run_id"]
+        print("EHSS Workbench end-to-end smoke test: PASS")
+        return 0
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=5)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
