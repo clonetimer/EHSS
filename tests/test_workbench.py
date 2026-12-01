@@ -69,6 +69,9 @@ def main() -> int:
         assert sine["run"]["profile"] == "diagnosis"
         assert sine["run"]["command_profile"] == "sine"
         assert len(sine["series"]["command"]["values"]) == len(sine["time"])
+        comparison = request("/api/compare", {"run_ids": [run["run_id"], sine["run"]["run_id"]]})
+        assert len(comparison["runs"]) == 2
+        assert comparison["runs"][0]["series"]["position"]["unit"] == "m"
 
         fault = request("/api/runs", {
             "profile": "diagnosis", "stop_time": 0.05, "output_dt": 0.005,
