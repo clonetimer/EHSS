@@ -38,6 +38,23 @@ CHANNELS = {
 }
 RUN_LOCK = threading.Lock()
 RUNNING = False
+FAULT_TYPES = {
+    "none": "无故障",
+    "valve_internal_leakage": "方向阀内泄漏",
+    "valve_coil_resistance": "阀线圈电阻增加",
+    "valve_spool_friction": "阀芯摩擦增加",
+    "valve_asymmetry": "阀口不对称",
+    "cylinder_internal_leakage": "液压缸内泄漏",
+    "cylinder_external_leakage": "液压缸外泄漏",
+    "cylinder_friction": "液压缸摩擦增加",
+    "supply_pipe_blockage": "供油管堵塞",
+    "filter_blockage": "过滤器堵塞",
+    "pump_vol_efficiency": "泵容积效率下降",
+    "pump_leakage": "泵内泄漏增加",
+    "pump_speed_loss": "泵转速下降",
+    "pump_regulator_drift": "泵调压漂移",
+}
+PUMP_FAULTS = {"pump_vol_efficiency", "pump_leakage", "pump_speed_loss", "pump_regulator_drift"}
 
 
 def cli_path(build_dir: Path) -> Path:
@@ -140,8 +157,10 @@ class Handler(BaseHTTPRequestHandler):
                     {"id": "sine", "name": "正弦"}, {"id": "doublet", "name": "双脉冲"},
                     {"id": "multistep", "name": "多阶跃"}, {"id": "random", "name": "带限随机"},
                 ],
-                "fault_injection": False,
-                "note": "激励由 EHSS C++ 内核生成；故障事件交互将在后续阶段接入。",
+                "fault_types": [{"id": key, "name": value} for key, value in FAULT_TYPES.items()],
+                "fault_profiles": ["step", "ramp", "exponential", "pulse", "intermittent"],
+                "fault_injection": True,
+                "note": "首版支持单故障预设实验；组合故障和传感器故障配置尚未开放。",
             })
             return
         if path == "/api/runs":
@@ -218,6 +237,21 @@ class Handler(BaseHTTPRequestHandler):
             command_seed = payload.get("command_seed", 12345)
             if isinstance(command_seed, bool) or not isinstance(command_seed, int) or not 0 <= command_seed <= 2**32 - 1:
                 raise ValueError("随机种子必须是 0 到 4294967295 的整数")
+            fault_type = payload.get("fault_type", "none")
+            if fault_type not in FAULT_TYPES:
+                raise ValueError("不支持的故障类型")
+            fault_profile = payload.get("fault_profile", "step")
+            if fault_profile not in ("step", "ramp", "exponential", "pulse", "intermittent"):
+                raise ValueError("不支持的故障演化轮廓")
+            fault_start = finite_number(payload.get("fault_start", min(0.4, stop)), "故障开始时间", 0.0, stop)
+            raw_fault_end = payload.get("fault_end", -1.0)
+            fault_end = -1.0 if raw_fault_end in (None, "", -1, "-1") else finite_number(raw_fault_end, "故障结束时间", 0.0, stop)
+            fault_severity = finite_number(payload.get("fault_severity", 0.5), "故障严重度", 0.0, 1.0)
+            if fault_type != "none":
+                if fault_type in PUMP_FAULTS and profile != "diagnosis":
+                    raise ValueError("泵站故障需要选择诊断扩展档")
+                if fault_end >= 0.0 and fault_end <= fault_start:
+                    raise ValueError("故障结束时间必须晚于开始时间")
             executable = cli_path(self.build_dir)
         except (ValueError, TypeError, json.JSONDecodeError, FileNotFoundError) as exc:
             self.send_json({"error": str(exc)}, 400)
@@ -245,6 +279,12 @@ class Handler(BaseHTTPRequestHandler):
             "--command-phase", str(command_phase),
             "--command-seed", str(command_seed),
         ]
+        if fault_type != "none":
+            command.extend([
+                "--fault-type", fault_type, "--fault-profile", fault_profile,
+                "--fault-start", str(fault_start), "--fault-end", str(fault_end),
+                "--fault-severity", str(fault_severity),
+            ])
         try:
             completed = subprocess.run(
                 command, cwd=ROOT, capture_output=True, text=True,
@@ -268,6 +308,12 @@ class Handler(BaseHTTPRequestHandler):
                 "command_rate": command_rate,
                 "command_phase": command_phase,
                 "command_seed": command_seed,
+                "fault_type": fault_type,
+                "fault_name": FAULT_TYPES[fault_type],
+                "fault_profile": fault_profile if fault_type != "none" else None,
+                "fault_start": fault_start if fault_type != "none" else None,
+                "fault_end": fault_end if fault_type != "none" else None,
+                "fault_severity": fault_severity if fault_type != "none" else None,
                 "created_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(started)),
                 "elapsed_seconds": round(time.time() - started, 3),
                 "status": "completed",
