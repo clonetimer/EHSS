@@ -201,7 +201,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 <button class="component-button" data-component="reservoir"><span class="component-icon">▱</span><span>油箱与回油</span></button>
 </div>
 <div class="component-detail" id="componentDetail"><strong>泵站与电机</strong><p>将机械能转换为液压能，为伺服阀和作动器提供压力油源。实时动画中的转子速度来自 C++ 仿真状态。</p></div>
-<a href="#devicePanel" id="deviceDetailLink" style="display:inline-block;margin-top:12px;color:#8bd6cf;font-size:12px">查看部件与系统状态</a>
+<button class="secondary" id="deviceDetailLink" style="margin-top:12px">查看传感测量部件</button>
 </aside>
 <div class="subsystem-navigation">
 <strong>分系统导航</strong>
@@ -344,7 +344,7 @@ document.querySelectorAll("[data-device-view]").forEach(button=>button.addEventL
 $("deviceModelConfig").onclick=()=>document.querySelector('[data-tab="simulationTab"]').click();
 $("deviceCreateRun").onclick=()=>{document.querySelector('[data-tab="simulationTab"]').click();$("run").click()};
 $("deviceOpenReplay").onclick=()=>document.querySelector('[data-tab="historyTab"]').click();
-$("deviceDetailLink").onclick=event=>{event.preventDefault();selectComponent("sensors");document.querySelector('[data-tab="simulationTab"]').click()};
+$("deviceDetailLink").onclick=()=>selectComponent("sensors");
 selectComponent("pump");
 
 let latest=null;
