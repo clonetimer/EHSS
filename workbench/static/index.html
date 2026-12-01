@@ -215,7 +215,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 </div>
 </div>
 </section>
-<aside class="panel">
+<aside class="panel" id="simulationConfig">
 <h2>仿真配置</h2>
 <div class="field"><label for="profile">模型档案</label><select id="profile"><option value="simscape">Simscape 对齐档</option><option value="diagnosis">诊断扩展档</option></select><div class="hint" id="profileHint">受控压力源与等效方向阀，用于轨迹对齐。</div></div>
 <div class="field"><label for="stop">仿真时长 <span>秒</span></label><input id="stop" type="number" min=".05" max="10" step=".05" value="1"></div>
@@ -280,7 +280,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 <script>
 const $=id=>document.getElementById(id);
 (function organizeTabs(){
- const main=$("main"),aside=main.querySelector("aside"),content=main.querySelector(".content");
+ const main=$("main"),aside=$("simulationConfig"),content=main.querySelector(".content");
  const cards=Array.from(content.children);
  const sim=document.createElement("section");sim.id="simulationTab";sim.className="tab-panel";
  const layout=document.createElement("div");layout.className="sim-layout";
@@ -297,6 +297,56 @@ const $=id=>document.getElementById(id);
   if(button.dataset.tab==="deviceTab")resizeLiveCharts();
  }));
 })();
+
+const componentInfo={
+ pump:{title:"泵站与电机",group:"液压动力",text:"将机械能转换为液压能，为系统提供压力油源。泵转子动画由 DAE 会话中的泵转速驱动。"},
+ filter:{title:"供油过滤器",group:"液压动力",text:"过滤供油中的颗粒污染物，降低伺服阀节流边缘和作动器间隙的污染风险。"},
+ valve:{title:"电液伺服阀组",group:"伺服控制",text:"根据位置指令调节阀芯开度和 A/B 腔流量。阀芯动画由仿真状态中的 spool 位移驱动。"},
+ cylinder:{title:"双作用液压作动器",group:"执行机构",text:"利用 A/B 腔压差产生液压力并推动活塞。活塞动画由 C++ DAE 的作动器位移驱动。"},
+ accumulator:{title:"液压蓄能器",group:"液压动力",text:"储存和释放液压能，缓冲压力波动并改善瞬态供油能力。"},
+ relief:{title:"溢流阀",group:"液压动力",text:"在压力达到设定条件时旁通流量，限制供油压力。"},
+ sensors:{title:"传感测量",group:"传感测量",text:"测量位置、速度、压力、温度、流量和阀状态。诊断数据集中 measurement 与 truth 分开保存。"},
+ reservoir:{title:"油箱与回油",group:"管路与油液",text:"提供工作介质储存、回油和散热空间；油液参数由 EHSS 模型档案管理。"}
+};
+function selectComponent(id){
+ const item=componentInfo[id];if(!item)return;
+ $("componentPanelTitle").textContent=item.group;
+ $("componentDetail").innerHTML="";
+ const title=document.createElement("strong");title.textContent=item.title;
+ const description=document.createElement("p");description.textContent=item.text;
+ $("componentDetail").append(title,description);
+ document.querySelectorAll(".component-button").forEach(button=>button.classList.toggle("active",button.dataset.component===id));
+ document.querySelectorAll(".device-svg .component-hit").forEach(node=>node.classList.toggle("selected",node.dataset.component===id));
+ $("deviceStageHint").textContent="当前部件："+item.title+" · 点击其他部件查看说明";
+}
+document.querySelectorAll(".component-button").forEach(button=>button.addEventListener("click",()=>selectComponent(button.dataset.component)));
+document.querySelectorAll(".device-svg .component-hit").forEach(node=>{
+ node.addEventListener("click",()=>selectComponent(node.dataset.component));
+ node.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();selectComponent(node.dataset.component)}});
+});
+const subsystemComponents={
+ actuation:["cylinder","valve"],power:["pump","filter","accumulator","relief","reservoir"],
+ control:["valve"],sensing:["sensors"],fluid:["reservoir","filter","accumulator"]
+};
+document.querySelectorAll(".subsystem-button").forEach(button=>button.addEventListener("click",()=>{
+ document.querySelectorAll(".subsystem-button").forEach(item=>item.classList.toggle("active",item===button));
+ const allowed=subsystemComponents[button.dataset.subsystem]||[];
+ document.querySelectorAll(".component-button").forEach(item=>{item.hidden=!allowed.includes(item.dataset.component)});
+ if(allowed.length)selectComponent(allowed[0]);
+}));
+document.querySelectorAll("[data-device-view]").forEach(button=>button.addEventListener("click",()=>{
+ document.querySelectorAll("[data-device-view]").forEach(item=>item.classList.toggle("active",item===button));
+ const canvas=$("deviceCanvas");canvas.classList.remove("view-top","view-side");
+ if(button.dataset.deviceView==="top")canvas.classList.add("view-top");
+ if(button.dataset.deviceView==="side")canvas.classList.add("view-side");
+ $("deviceStageHint").textContent=button.dataset.deviceView==="external"?"设备结构示意 · 外观视图":button.dataset.deviceView==="top"?"设备结构示意 · 俯视布局":"设备结构示意 · 侧视布局";
+}));
+$("deviceModelConfig").onclick=()=>document.querySelector('[data-tab="simulationTab"]').click();
+$("deviceCreateRun").onclick=()=>{document.querySelector('[data-tab="simulationTab"]').click();$("run").click()};
+$("deviceOpenReplay").onclick=()=>document.querySelector('[data-tab="historyTab"]').click();
+$("deviceDetailLink").onclick=event=>{event.preventDefault();selectComponent("sensors");document.querySelector('[data-tab="simulationTab"]').click()};
+selectComponent("pump");
+
 let latest=null;
 const channelOrder=["command","position","velocity","pressure_a","pressure_b","supply_pressure","flow_supply","spool","coil_current"];
 function fmt(v){if(v===null||v===undefined||!Number.isFinite(Number(v)))return "—";const n=Number(v);return Math.abs(n)>=1000?n.toExponential(3):n.toPrecision(4)}
