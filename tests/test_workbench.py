@@ -189,6 +189,14 @@ def main() -> int:
         assert 'id="liveResume"' in ui and '$("liveResume").onclick' in ui
         assert 'id="liveStop"' in ui and '$("liveStop").onclick' in ui
         assert 'dataset.configTab' in ui and 'dataset.resultTab' in ui and 'dataset.datasetTab' in ui
+        assert 'button.dataset.configTab=group.id' in ui
+        assert 'button.dataset.resultTab=id' in ui
+        assert 'button.dataset.datasetTab=id' in ui
+        assert 'document.querySelector(\'[data-config-tab="model"]\').click()' in ui
+        assert 'document.querySelector(\'[data-result-tab="charts"]\').click()' in ui
+        assert 'document.querySelector(\'[data-dataset-tab="browse"]\').click()' in ui
+        assert 'document.querySelector(\'[data-tab="simulationTab"]\').click();document.querySelector(\'[data-result-tab="charts"]\').click();render(data)' in ui
+        assert 'browse.onclick=()=>{document.querySelector(\'[data-tab="datasetTab"]\').click();document.querySelector(\'[data-dataset-tab="browse"]\').click();openDatasetExplorer(job.dataset_id)}' in ui
         assert 'overflow:hidden' in ui and 'height:100%' in ui
         assert 'id="hydraulicSchematic"' in ui
         assert 'id="pistonGroup"' in ui
