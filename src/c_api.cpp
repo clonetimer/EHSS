@@ -147,6 +147,15 @@ double parameter_value(const ehss::tl::NetworkParameters& p, int id) {
         case EHSS_TL_PARAM_VALVE_OVERLAP_PB: return p.valve.overlap_pb_m;
         case EHSS_TL_PARAM_VALVE_OVERLAP_AT: return p.valve.overlap_at_m;
         case EHSS_TL_PARAM_VALVE_OVERLAP_BT: return p.valve.overlap_bt_m;
+        case EHSS_TL_PARAM_COMMAND_PROFILE: return static_cast<double>(p.command_profile);
+        case EHSS_TL_PARAM_COMMAND_START_TIME: return p.command_step_time_s;
+        case EHSS_TL_PARAM_COMMAND_BEFORE: return p.command_before_m;
+        case EHSS_TL_PARAM_COMMAND_AFTER: return p.command_after_m;
+        case EHSS_TL_PARAM_COMMAND_AMPLITUDE: return p.command_amplitude_m;
+        case EHSS_TL_PARAM_COMMAND_FREQUENCY: return p.command_frequency_hz;
+        case EHSS_TL_PARAM_COMMAND_RATE: return p.command_rate_m_s;
+        case EHSS_TL_PARAM_COMMAND_PHASE: return p.command_phase_rad;
+        case EHSS_TL_PARAM_COMMAND_SEED: return static_cast<double>(p.command_seed);
         default: throw std::invalid_argument("invalid TL parameter id");
     }
 }
@@ -208,6 +217,15 @@ void set_parameter_value(ehss::tl::NetworkParameters& p, int id, double value) {
         case EHSS_TL_PARAM_VALVE_OVERLAP_PB: p.valve.overlap_pb_m=value; break;
         case EHSS_TL_PARAM_VALVE_OVERLAP_AT: p.valve.overlap_at_m=value; break;
         case EHSS_TL_PARAM_VALVE_OVERLAP_BT: p.valve.overlap_bt_m=value; break;
+        case EHSS_TL_PARAM_COMMAND_PROFILE: if (value < 0.0 || value > 5.0 || std::floor(value) != value) throw std::invalid_argument("invalid command profile"); p.command_profile=static_cast<int>(value); break;
+        case EHSS_TL_PARAM_COMMAND_START_TIME: p.command_step_time_s=std::max(0.0,value); break;
+        case EHSS_TL_PARAM_COMMAND_BEFORE: p.command_before_m=value; break;
+        case EHSS_TL_PARAM_COMMAND_AFTER: p.command_after_m=value; break;
+        case EHSS_TL_PARAM_COMMAND_AMPLITUDE: p.command_amplitude_m=std::clamp(value,0.0,0.04); break;
+        case EHSS_TL_PARAM_COMMAND_FREQUENCY: p.command_frequency_hz=std::clamp(value,0.01,20.0); break;
+        case EHSS_TL_PARAM_COMMAND_RATE: p.command_rate_m_s=std::clamp(value,0.0001,1.0); break;
+        case EHSS_TL_PARAM_COMMAND_PHASE: p.command_phase_rad=value; break;
+        case EHSS_TL_PARAM_COMMAND_SEED: if (value < 0.0 || value > 4294967295.0 || std::floor(value) != value) throw std::invalid_argument("invalid command seed"); p.command_seed=static_cast<std::uint64_t>(value); break;
         default: throw std::invalid_argument("invalid TL parameter id");
     }
 }
@@ -451,6 +469,17 @@ ehss_tl_session_handle* ehss_tl_session_create(void) {
 
 void ehss_tl_session_destroy(ehss_tl_session_handle* session) {
     delete session;
+}
+
+int ehss_tl_session_set_model_profile(ehss_tl_session_handle* session, int profile) {
+    return guarded([&] {
+        if (!session) throw std::invalid_argument("null TL session");
+        if (profile == 0) session->parameters = ehss::tl::simscape_compatible_parameters();
+        else if (profile == 1) session->parameters = ehss::tl::diagnosis_extended_parameters();
+        else throw std::invalid_argument("invalid TL model profile");
+        session->faults.clear();
+        session->rebuild();
+    });
 }
 
 int ehss_tl_session_reset(ehss_tl_session_handle* session) {
