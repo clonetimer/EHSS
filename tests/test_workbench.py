@@ -97,6 +97,12 @@ def main() -> int:
         restored = request("/api/runs/" + run["run_id"])
         assert restored["run"]["run_id"] == run["run_id"]
 
+        try:
+            request("/api/datasets", {"mode": "classification", "stop_time": 0.05, "output_dt": 0.01})
+            raise AssertionError("oversized classification dataset must be rejected by workbench batch cap")
+        except HTTPError as error:
+            assert error.code == 400
+
         dataset_response = request("/api/datasets", {
             "mode": "default", "stop_time": 0.05, "output_dt": 0.005,
             "scenario_id": "normal_000_task_step",
