@@ -8,6 +8,30 @@
 #include <stdexcept>
 #include <string>
 
+namespace {
+ehss::tl::FaultEvent make_fault(const std::string& name) {
+    using ehss::tl::FaultMode;
+    using ehss::tl::FaultTarget;
+    ehss::tl::FaultEvent fault{};
+    fault.id = name;
+    if (name == "valve_internal_leakage") { fault.target=FaultTarget::DirectionalValve; fault.mode=FaultMode::InternalLeakage; }
+    else if (name == "valve_coil_resistance") { fault.target=FaultTarget::DirectionalValve; fault.mode=FaultMode::CoilResistanceIncrease; }
+    else if (name == "valve_spool_friction") { fault.target=FaultTarget::DirectionalValve; fault.mode=FaultMode::SpoolFrictionIncrease; }
+    else if (name == "valve_asymmetry") { fault.target=FaultTarget::DirectionalValve; fault.mode=FaultMode::AsymmetryIncrease; }
+    else if (name == "cylinder_internal_leakage") { fault.target=FaultTarget::Actuator; fault.mode=FaultMode::InternalLeakage; }
+    else if (name == "cylinder_external_leakage") { fault.target=FaultTarget::Actuator; fault.mode=FaultMode::ExternalLeakage; }
+    else if (name == "cylinder_friction") { fault.target=FaultTarget::Actuator; fault.mode=FaultMode::FrictionIncrease; }
+    else if (name == "supply_pipe_blockage") { fault.target=FaultTarget::SupplyPipe; fault.mode=FaultMode::Blockage; }
+    else if (name == "filter_blockage") { fault.target=FaultTarget::SupplyFilter; fault.mode=FaultMode::Blockage; }
+    else if (name == "pump_vol_efficiency") { fault.target=FaultTarget::SupplyPump; fault.mode=FaultMode::VolumetricEfficiencyLoss; }
+    else if (name == "pump_leakage") { fault.target=FaultTarget::SupplyPump; fault.mode=FaultMode::LeakageIncrease; }
+    else if (name == "pump_speed_loss") { fault.target=FaultTarget::PumpMotor; fault.mode=FaultMode::SpeedLoss; }
+    else if (name == "pump_regulator_drift") { fault.target=FaultTarget::PumpRegulator; fault.mode=FaultMode::RegulatorDrift; fault.value=-0.2; }
+    else throw std::invalid_argument("unknown fault type: " + name);
+    return fault;
+}
+}
+
 int main(int argc, char** argv) {
     try {
         double stop_time = 3.0;
@@ -19,6 +43,8 @@ int main(int argc, char** argv) {
         double command_start = 0.10, command_before = 0.0, command_after = 0.015;
         double command_amplitude = 0.005, command_frequency = 1.5, command_rate = 0.04, command_phase = 0.0;
         unsigned long long command_seed = 12345ull;
+        std::string fault_type = "none", fault_profile = "step";
+        double fault_start = 0.40, fault_end = -1.0, fault_severity = 0.5;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--stop" && i + 1 < argc) stop_time = std::stod(argv[++i]);
@@ -35,6 +61,11 @@ int main(int argc, char** argv) {
             else if (arg == "--command-rate" && i + 1 < argc) command_rate = std::stod(argv[++i]);
             else if (arg == "--command-phase" && i + 1 < argc) command_phase = std::stod(argv[++i]);
             else if (arg == "--command-seed" && i + 1 < argc) command_seed = std::stoull(argv[++i]);
+            else if (arg == "--fault-type" && i + 1 < argc) fault_type = argv[++i];
+            else if (arg == "--fault-profile" && i + 1 < argc) fault_profile = argv[++i];
+            else if (arg == "--fault-start" && i + 1 < argc) fault_start = std::stod(argv[++i]);
+            else if (arg == "--fault-end" && i + 1 < argc) fault_end = std::stod(argv[++i]);
+            else if (arg == "--fault-severity" && i + 1 < argc) fault_severity = std::stod(argv[++i]);
             else if (arg == "--help") {
                 std::cout << "ehss_tl_cli [--stop seconds] [--output-dt seconds] [--step seconds] [--output directory] [--profile simscape|diagnosis]\n";
                 return 0;
@@ -68,6 +99,30 @@ int main(int argc, char** argv) {
         parameters.command_phase_rad = command_phase;
         parameters.command_seed = static_cast<std::uint64_t>(command_seed);
 
+        std::vector<ehss::tl::FaultEvent> faults;
+        if (fault_type != "none") {
+            auto fault = make_fault(fault_type);
+            if (!std::isfinite(fault_start) || fault_start < 0.0 || fault_start > stop_time ||
+                !std::isfinite(fault_end) || (fault_end >= 0.0 && (fault_end <= fault_start || fault_end > stop_time)) ||
+                !std::isfinite(fault_severity) || fault_severity < 0.0 || fault_severity > 1.0)
+                throw std::invalid_argument("invalid fault timing or severity");
+            fault.start_time_s = fault_start;
+            fault.end_time_s = fault_end;
+            fault.severity = fault_severity;
+            if (fault_profile == "step") fault.profile = ehss::tl::FaultProfile::Step;
+            else if (fault_profile == "ramp") fault.profile = ehss::tl::FaultProfile::Ramp;
+            else if (fault_profile == "exponential") fault.profile = ehss::tl::FaultProfile::Exponential;
+            else if (fault_profile == "pulse") fault.profile = ehss::tl::FaultProfile::Pulse;
+            else if (fault_profile == "intermittent") fault.profile = ehss::tl::FaultProfile::Intermittent;
+            else throw std::invalid_argument("unknown fault profile: " + fault_profile);
+            if ((fault_type == "pump_vol_efficiency" || fault_type == "pump_leakage" ||
+                 fault_type == "pump_speed_loss" || fault_type == "pump_regulator_drift") && !parameters.pump_station.enabled)
+                throw std::invalid_argument("pump faults require --profile diagnosis");
+            ehss::tl::FaultScheduler validator;
+            validator.add(fault);
+            faults.push_back(std::move(fault));
+        }
+
         ehss::dae::StepOptions options{};
         options.maximum_step = 2e-4;
         options.minimum_step = 1e-8;
@@ -77,7 +132,7 @@ int main(int argc, char** argv) {
         options.newton.absolute_tolerance = 1e-7;
         options.newton.relative_tolerance = 0.0;
         const auto start = std::chrono::steady_clock::now();
-        const auto result = ehss::tl::simulate_thermal_liquid(stop_time, output_dt, initial_step, options, parameters);
+        const auto result = ehss::tl::simulate_thermal_liquid(stop_time, output_dt, initial_step, options, parameters, faults);
         const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         ehss::tl::write_network_csv(result, output / "thermal_liquid_network.csv");
         ehss::tl::write_network_summary_json(result, output / "thermal_liquid_network_summary.json");
