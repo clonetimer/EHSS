@@ -102,6 +102,11 @@ def main() -> int:
         with urlopen(BASE + "/api/runs/" + run["run_id"] + "/summary", timeout=30) as response:
             summary_export = json.loads(response.read().decode("utf-8"))
             assert summary_export["sample_count"] == run["sample_count"]
+        with urlopen(BASE + "/api/runs/" + run["run_id"] + "/report", timeout=30) as response:
+            report = response.read().decode("utf-8")
+            assert "EHSS 电液伺服系统仿真实验报告" in report
+            assert "主要物理量统计" in report
+            assert "不代表真实设备标定" in report
 
         try:
             request("/api/datasets", {"mode": "classification", "stop_time": 0.05, "output_dt": 0.01})
