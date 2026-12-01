@@ -40,8 +40,31 @@ main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 au
 .live-heading select{background:#0f151d;color:#e8edf4;border:1px solid #344255;border-radius:7px;padding:8px}
 .live-workspace>.panel:last-child{min-height:0;overflow:auto}
 .live-workspace .chart-card canvas{height:clamp(150px,24vh,260px)}
-.device-panel{min-height:0}
-.device-svg{max-height:clamp(250px,48vh,430px);object-fit:contain}
+.device-panel{min-height:0;flex:1 1 auto}
+#deviceTab{display:flex;flex-direction:column;gap:8px;overflow:hidden}
+#deviceTab .device-panel{height:calc(100% - 42px)}
+.device-stage{display:flex;flex-direction:column;min-height:0}
+.device-canvas{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px}
+.device-svg{max-height:clamp(230px,43vh,390px);object-fit:contain}
+.device-sidebar{max-height:100%}
+#liveTab{overflow:hidden}
+#simulationTab{overflow:hidden}
+#historyTab,#datasetTab{padding-bottom:4px}
+#historyTab>.panel,#datasetTab>.dataset-subpanel>.panel{max-height:100%;overflow:auto}
+.result-body{min-height:0;overflow:auto}
+.result-subpanel.active{min-height:0}
+.dataset-subpanel.active{height:calc(100% - 42px);overflow:auto}
+.dataset-subpanel>.panel{max-height:100%;overflow:auto}
+#simulationConfig .field{margin:10px 0}
+#simulationConfig .field input,#simulationConfig .field select{padding:8px}
+#simulationConfig .notice{margin:8px 0}
+#simulationConfig .config-actionbar{position:sticky;bottom:0}
+#simulationConfig .config-actionbar .primary{width:100%;padding:10px}
+#liveTab .live-workspace{grid-template-rows:auto auto minmax(0,1fr)}
+#liveTab .live-control-panel{padding:14px}
+#liveTab .live-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+#liveTab .live-workspace>.panel:last-child{overflow:auto}
+@media(max-width:900px){#deviceTab{overflow:auto}#deviceTab .device-panel{height:auto}.device-svg{max-height:320px}#liveTab{overflow:auto}.live-workspace{height:auto;min-height:100%}#liveTab .live-metrics{grid-template-columns:1fr 1fr}#simulationTab{overflow:auto}.sim-layout{height:auto}#historyTab,#datasetTab{overflow:auto}}
 .device-sidebar{overflow:auto}
 .subsystem-navigation{position:sticky;bottom:0;z-index:2}
 .sim-results{display:flex;flex-direction:column;gap:18px;min-width:0}
@@ -391,6 +414,7 @@ const $=id=>document.getElementById(id);
  document.querySelectorAll(".tab-button").forEach(button=>button.addEventListener("click",()=>{
   document.querySelectorAll(".tab-button").forEach(item=>item.classList.toggle("active",item===button));
   document.querySelectorAll("main>.tab-panel").forEach(panel=>panel.classList.toggle("active",panel.id===button.dataset.tab));
+  const activePanel=document.getElementById(button.dataset.tab);if(activePanel)activePanel.scrollTop=0;
   if(latest&&button.dataset.tab==="simulationTab")render(latest);
   if(explorerData&&button.dataset.tab==="datasetTab"&&datasetBrowse.classList.contains("active"))renderExplorerChannel();
   if(button.dataset.tab==="liveTab")resizeLiveCharts();
@@ -434,13 +458,13 @@ document.querySelectorAll(".subsystem-button").forEach(button=>button.addEventLi
  if(allowed.length)selectComponent(allowed[0]);
 }));
 document.querySelectorAll("[data-device-view]").forEach(button=>button.addEventListener("click",()=>{
- document.querySelectorAll("[data-device-view]").forEach(item=>item.classList.toggle("active",item===button));
+ document.querySelectorAll("[data-device-view]").forEach(item=>{item.classList.toggle("active",item===button);item.setAttribute("aria-pressed",item===button?"true":"false")});
  const canvas=$("deviceCanvas");canvas.classList.remove("view-top","view-side");
  if(button.dataset.deviceView==="top")canvas.classList.add("view-top");
  if(button.dataset.deviceView==="side")canvas.classList.add("view-side");
  $("deviceStageHint").textContent=button.dataset.deviceView==="external"?"设备结构示意 · 外观视图":button.dataset.deviceView==="top"?"设备结构示意 · 俯视布局":"设备结构示意 · 侧视布局";
 }));
-$("deviceModelConfig").onclick=()=>document.querySelector('[data-tab="simulationTab"]').click();
+$("deviceModelConfig").onclick=()=>{document.querySelector('[data-tab="simulationTab"]').click();document.querySelector('[data-config-tab="model"]').click()};
 $("deviceCreateRun").onclick=()=>{document.querySelector('[data-tab="simulationTab"]').click();$("run").click()};
 $("deviceOpenReplay").onclick=()=>document.querySelector('[data-tab="historyTab"]').click();
 $("deviceDetailLink").onclick=()=>selectComponent("sensors");
@@ -455,7 +479,7 @@ function render(data){latest=data;const s=data.summary,m=data.run;$("samples").t
 async function refreshHistory(){try{const data=await api("/api/runs");if(!data.runs.length){$("history").className="empty";$("history").textContent="暂无历史运行";return}const table=document.createElement("table");table.innerHTML="<thead><tr><th>运行 ID</th><th>模型档案</th><th>工况 / 故障</th><th>时长</th><th>采样点</th><th>状态</th><th>对比</th><th></th></tr></thead>";const body=document.createElement("tbody");data.runs.forEach(run=>{const tr=document.createElement("tr");[run.run_id,run.profile_name,run.fault_name||"正常工况",run.stop_time+" s",Number(run.sample_count).toLocaleString(),run.status].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});const pickCell=document.createElement("td"),pick=document.createElement("input");pick.type="checkbox";pick.className="compare-run";pick.value=run.run_id;pickCell.appendChild(pick);tr.appendChild(pickCell);const td=document.createElement("td"),b=document.createElement("button");b.className="secondary";b.textContent="查看";b.onclick=async()=>{try{render(await api("/api/runs/"+run.run_id))}catch(e){$("error").textContent=e.message}};td.appendChild(b);const csvLink=document.createElement("a");csvLink.href="/api/runs/"+run.run_id+"/csv";csvLink.textContent="CSV";csvLink.className="muted";csvLink.style.marginLeft="8px";const jsonLink=document.createElement("a");jsonLink.href="/api/runs/"+run.run_id+"/summary";jsonLink.textContent="摘要";jsonLink.className="muted";jsonLink.style.marginLeft="6px";const reportLink=document.createElement("a");reportLink.href="/api/runs/"+run.run_id+"/report";reportLink.textContent="报告";reportLink.className="muted";reportLink.style.marginLeft="6px";td.append(csvLink,jsonLink,reportLink);tr.appendChild(td);body.appendChild(tr)});table.appendChild(body);$("history").className="";$("history").innerHTML="";$("history").appendChild(table)}catch(e){$("history").textContent=e.message}}
 $("profile").onchange=()=>{$("profileHint").textContent=$("profile").value==="simscape"?"受控压力源与等效方向阀，用于轨迹对齐。":"启用非理想泵站和详细方向阀等诊断扩展模型。";for(const option of $("faultType").options){if(option.value.startsWith("pump_"))option.disabled=$("profile").value!=="diagnosis"}if($("profile").value!=="diagnosis"&&$("faultType").value.startsWith("pump_"))$("faultType").value="none"};
 $("commandProfile").onchange=()=>{$("stepEndField").style.display=["step","ramp"].includes($("commandProfile").value)?"block":"none"};
-$("run").onclick=async()=>{$("run").disabled=true;$("run").textContent="仿真运行中…";$("error").textContent="";try{const data=await api("/api/runs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({profile:$("profile").value,stop_time:$("stop").value,output_dt:$("dt").value,command_profile:$("commandProfile").value,command_start:$("commandStart").value,command_before:$("commandBefore").value,command_after:$("commandAfter").value,command_amplitude:$("commandAmplitude").value,command_frequency:$("commandFrequency").value,command_rate:$("commandRate").value,command_seed:Number($("commandSeed").value),fault_type:$("faultType").value,fault_profile:$("faultProfile").value,fault_start:$("faultStart").value,fault_end:$("faultEnd").value===""?null:$("faultEnd").value,fault_severity:$("faultSeverity").value})});render(data);await refreshHistory()}catch(e){$("error").textContent=e.message}finally{$("run").disabled=false;$("run").textContent="运行仿真"}};
+$("run").onclick=async()=>{$("run").disabled=true;$("run").textContent="仿真运行中…";$("error").textContent="";try{const data=await api("/api/runs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({profile:$("profile").value,stop_time:$("stop").value,output_dt:$("dt").value,command_profile:$("commandProfile").value,command_start:$("commandStart").value,command_before:$("commandBefore").value,command_after:$("commandAfter").value,command_amplitude:$("commandAmplitude").value,command_frequency:$("commandFrequency").value,command_rate:$("commandRate").value,command_seed:Number($("commandSeed").value),fault_type:$("faultType").value,fault_profile:$("faultProfile").value,fault_start:$("faultStart").value,fault_end:$("faultEnd").value===""?null:$("faultEnd").value,fault_severity:$("faultSeverity").value})});render(data);document.querySelector('[data-result-tab="charts"]').click();await refreshHistory()}catch(e){$("error").textContent=e.message}finally{$("run").disabled=false;$("run").textContent="运行仿真"}};
 $("commandProfile").onchange();
 $("profile").onchange();
 $("refresh").onclick=refreshHistory;
