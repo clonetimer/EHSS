@@ -201,6 +201,25 @@ def main() -> int:
         assert len(live_state["history"]) >= 2
         assert "position" in live_state["snapshot"]
         assert "pressure_a" in live_state["snapshot"]
+
+        request("/api/live/start", {
+            "profile": "simscape", "stop_time": 2.0, "speed": 0.5,
+            "command_profile": "step", "command_start": 0.1, "fault_type": "none",
+        })
+        paused = request("/api/live/control", {"action": "pause"})
+        assert paused["status"] == "paused"
+        assert request("/api/live/state")["status"] == "paused"
+        resumed = request("/api/live/control", {"action": "resume"})
+        assert resumed["status"] == "running"
+        stopping = request("/api/live/control", {"action": "stop"})
+        assert stopping["status"] == "stopping"
+        stopped = None
+        for _ in range(40):
+            stopped = request("/api/live/state")
+            if stopped["status"] == "stopped":
+                break
+            time.sleep(0.05)
+        assert stopped is not None and stopped["status"] == "stopped", stopped
         print("EHSS Workbench end-to-end smoke test: PASS")
         return 0
     finally:
