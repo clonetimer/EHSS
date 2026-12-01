@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Local EHSS workbench backed by the real C++ Thermal Liquid CLI.
+
+No simulation equations are reimplemented here. Each run invokes ehss_tl_cli and
+serves the CSV/summary produced by the native kernel.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = Path(__file__).resolve().parent / "static"
+RUNS = ROOT / "results" / "workbench"
+CHANNELS = {
+    "position": ("position", "位移", "m"),
+    "velocity": ("velocity", "速度", "m/s"),
+    "pressure_a": ("p_a", "A 腔压力", "Pa"),
+    "pressure_b": ("p_b", "B 腔压力", "Pa"),
+    "supply_pressure": ("pump_outlet_pressure", "泵出口压力", "Pa"),
+    "flow_supply": ("q_supply", "供油流量", "m³/s"),
+    "spool": ("spool", "阀芯位移", "m"),
+    "coil_current": ("valve_coil_current", "阀线圈电流", "A"),
+}
+RUN_LOCK = threading.Lock()
+RUNNING = False
+
+
+def cli_path(build_dir: Path) -> Path:
+    name = "ehss_tl_cli.exe" if os.name == "nt" else "ehss_tl_cli"
+    candidate = build_dir / name
+    if candidate.is_file():
+        return candidate
+    candidate = build_dir / "bin" / name
+    if candidate.is_file():
+        return candidate
+    raise FileNotFoundError(
+        f"找不到 {name}：请先使用 CMake 构建 EHSS，当前构建目录为 {build_dir}"
+    )
+
+
+def finite_number(value: object, name: str, low: float, high: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} 必须是数字") from None
+    if not math.isfinite(number) or not low <= number <= high:
+        raise ValueError(f"{name} 必须在 {low:g} 到 {high:g} 之间")
+    return number
+
+
+def load_run(run_dir: Path) -> dict:
+    summary_path = run_dir / "thermal_liquid_network_summary.json"
+    csv_path = run_dir / "thermal_liquid_network.csv"
+    if not summary_path.is_file() or not csv_path.is_file():
+        raise FileNotFoundError("运行结果文件不完整")
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    rows = []
+    with csv_path.open("r", encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        for row in reader:
+            rows.append(row)
+    if not rows:
+        raise ValueError("仿真没有生成采样数据")
+    stride = max(1, math.ceil(len(rows) / 1800))
+    sampled = rows[::stride]
+    if sampled[-1] is not rows[-1]:
+        sampled.append(rows[-1])
+    series = {}
+    for key, (column, label, unit) in CHANNELS.items():
+        values = []
+        for row in sampled:
+            try:
+                value = float(row[column])
+            except (KeyError, ValueError, TypeError):
+                value = None
+            values.append(value if value is not None and math.isfinite(value) else None)
+        series[key] = {"label": label, "unit": unit, "values": values}
+    return {
+        "summary": summary,
+        "time": [float(row["time"]) for row in sampled],
+        "series": series,
+        "sample_count": len(rows),
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    build_dir: Path = ROOT / "build-release"
+
+    def log_message(self, fmt: str, *args) -> None:
+        print("[EHSS Workbench] " + fmt % args)
+
+    def send_json(self, value: object, status: int = 200) -> None:
+        body = json.dumps(value, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        path = urlparse(self.path).path
+        if path == "/api/capabilities":
+            try:
+                executable = str(cli_path(self.build_dir))
+                ready = True
+                error = None
+            except FileNotFoundError as exc:
+                executable, ready, error = None, False, str(exc)
+            self.send_json({
+                "ready": ready,
+                "engine": "EHSS C++ Thermal Liquid DAE",
+                "profiles": [
+                    {"id": "simscape", "name": "Simscape 对齐档", "description": "受控压力源与等效方向阀，用于轨迹对齐"},
+                    {"id": "diagnosis", "name": "诊断扩展档", "description": "启用非理想泵站与详细方向阀等诊断模型"},
+                ],
+                "channels": {k: {"label": v[1], "unit": v[2]} for k, v in CHANNELS.items()},
+                "executable": executable,
+                "error": error,
+                "fault_injection": False,
+                "note": "当前首版运行入口使用原生 CLI 的预设激励；交互式激励与故障事件配置将在后续阶段接入。",
+            })
+            return
+        if path == "/api/runs":
+            RUNS.mkdir(parents=True, exist_ok=True)
+            items = []
+            for meta_path in sorted(RUNS.glob("*/run.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+                try:
+                    items.append(json.loads(meta_path.read_text(encoding="utf-8")))
+                except (OSError, json.JSONDecodeError):
+                    continue
+            self.send_json({"runs": items[:50]})
+            return
+        if path.startswith("/api/runs/"):
+            run_id = path.rsplit("/", 1)[-1]
+            if not run_id.isalnum():
+                self.send_json({"error": "无效的运行 ID"}, 400)
+                return
+            run_dir = RUNS / run_id
+            try:
+                meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+                result = load_run(run_dir)
+                self.send_json({"run": meta, **result})
+            except FileNotFoundError:
+                self.send_json({"error": "运行记录不存在或结果文件缺失"}, 404)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
+        if path in ("/", "/index.html"):
+            target = STATIC / "index.html"
+        else:
+            target = STATIC / path.lstrip("/")
+        try:
+            resolved = target.resolve()
+            if STATIC.resolve() not in resolved.parents and resolved != STATIC.resolve():
+                raise FileNotFoundError
+            body = resolved.read_bytes()
+        except OSError:
+            self.send_error(404)
+            return
+        content_type = "text/html; charset=utf-8" if resolved.suffix == ".html" else "application/octet-stream"
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self) -> None:
+        global RUNNING
+        if urlparse(self.path).path != "/api/runs":
+            self.send_json({"error": "接口不存在"}, 404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 16_384:
+                raise ValueError("请求体大小无效")
+            payload = json.loads(self.rfile.read(length))
+            profile = payload.get("profile", "simscape")
+            if profile not in ("simscape", "diagnosis"):
+                raise ValueError("不支持的模型档案")
+            stop = finite_number(payload.get("stop_time", 1.0), "仿真时长", 0.05, 10.0)
+            output_dt = finite_number(payload.get("output_dt", 0.001), "输出采样间隔", 0.0001, 0.05)
+            if stop / output_dt > 100_000:
+                raise ValueError("采样点数不能超过 100000")
+            executable = cli_path(self.build_dir)
+        except (ValueError, TypeError, json.JSONDecodeError, FileNotFoundError) as exc:
+            self.send_json({"error": str(exc)}, 400)
+            return
+
+        with RUN_LOCK:
+            if RUNNING:
+                self.send_json({"error": "已有仿真任务正在运行，请稍后重试"}, 409)
+                return
+            RUNNING = True
+        run_id = uuid.uuid4().hex[:12]
+        run_dir = RUNS / run_id
+        run_dir.mkdir(parents=True, exist_ok=False)
+        started = time.time()
+        command = [
+            str(executable), "--profile", profile, "--stop", str(stop),
+            "--output-dt", str(output_dt), "--output", str(run_dir),
+        ]
+        try:
+            completed = subprocess.run(
+                command, cwd=ROOT, capture_output=True, text=True,
+                timeout=max(60.0, stop * 30.0), check=False,
+            )
+            if completed.returncode != 0:
+                raise RuntimeError((completed.stderr or completed.stdout or "EHSS 仿真失败")[-4000:])
+            result = load_run(run_dir)
+            meta = {
+                "run_id": run_id,
+                "profile": profile,
+                "profile_name": "Simscape 对齐档" if profile == "simscape" else "诊断扩展档",
+                "stop_time": stop,
+                "output_dt": output_dt,
+                "created_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(started)),
+                "elapsed_seconds": round(time.time() - started, 3),
+                "status": "completed",
+                "sample_count": result["sample_count"],
+                "accepted_steps": result["summary"].get("accepted_steps"),
+                "rejected_steps": result["summary"].get("rejected_steps"),
+                "finite": result["summary"].get("finite"),
+            }
+            (run_dir / "run.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.send_json({"run": meta, **result})
+        except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
+            shutil.rmtree(run_dir, ignore_errors=True)
+            self.send_json({"error": str(exc)}, 500)
+        finally:
+            with RUN_LOCK:
+                RUNNING = False
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="EHSS local visual simulation workbench")
+    parser.add_argument("--build-dir", type=Path, default=ROOT / "build-release")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    args = parser.parse_args()
+    Handler.build_dir = args.build_dir.resolve()
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    print(f"EHSS Workbench: http://{args.host}:{args.port}")
+    print(f"Build directory: {Handler.build_dir}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping EHSS Workbench")
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
