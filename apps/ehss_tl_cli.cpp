@@ -28,6 +28,12 @@ ehss::tl::FaultEvent make_fault(const std::string& name) {
     else if (name == "pump_leakage") { fault.target=FaultTarget::SupplyPump; fault.mode=FaultMode::LeakageIncrease; }
     else if (name == "pump_speed_loss") { fault.target=FaultTarget::PumpMotor; fault.mode=FaultMode::SpeedLoss; }
     else if (name == "pump_regulator_drift") { fault.target=FaultTarget::PumpRegulator; fault.mode=FaultMode::RegulatorDrift; fault.value=-0.2; }
+    else if (name == "position_sensor_bias") { fault.target=FaultTarget::PositionSensor; fault.mode=FaultMode::Bias; fault.value=5e-4; fault.severity=1.0; }
+    else if (name == "position_sensor_delay") { fault.target=FaultTarget::PositionSensor; fault.mode=FaultMode::Delay; fault.value=0.03; fault.severity=1.0; }
+    else if (name == "position_sensor_dropout") { fault.target=FaultTarget::PositionSensor; fault.mode=FaultMode::Dropout; fault.value=0.25; fault.severity=1.0; }
+    else if (name == "position_sensor_stuck") { fault.target=FaultTarget::PositionSensor; fault.mode=FaultMode::Stuck; fault.severity=1.0; }
+    else if (name == "pressure_a_sensor_quantization") { fault.target=FaultTarget::PressureASensor; fault.mode=FaultMode::Quantization; fault.value=2e4; fault.severity=1.0; }
+    else if (name == "temperature_a_sensor_drift") { fault.target=FaultTarget::TemperatureASensor; fault.mode=FaultMode::Drift; fault.value=0.2; fault.severity=1.0; }
     else throw std::invalid_argument("unknown fault type: " + name);
     return fault;
 }
