@@ -34,6 +34,7 @@ CHANNELS = {
     "flow_supply": ("q_supply", "供油流量", "m³/s"),
     "spool": ("spool", "阀芯位移", "m"),
     "coil_current": ("valve_coil_current", "阀线圈电流", "A"),
+    "command": ("command", "作动器位置指令", "m"),
 }
 RUN_LOCK = threading.Lock()
 RUNNING = False
