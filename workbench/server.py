@@ -21,7 +21,7 @@ import uuid
 import zipfile
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -401,10 +401,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path.startswith("/api/datasets/"):
             parts = path.strip("/").split("/")
-            if len(parts) not in (3, 4) or not parts[2].isalnum():
+            if len(parts) < 3 or len(parts) > 5 or not parts[2].isalnum():
                 self.send_json({"error": "无效的数据集 ID"}, 400)
                 return
             job_dir = DATASETS / parts[2]
+            dataset_root = job_dir / "dataset"
             if len(parts) == 4 and parts[3] == "download":
                 archive = job_dir / "dataset.zip"
                 if not archive.is_file():
@@ -417,6 +418,70 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Disposition", f'attachment; filename="EHSS_dataset_{parts[2]}.zip"')
                 self.end_headers()
                 self.wfile.write(body)
+                return
+            if len(parts) == 4 and parts[3] == "scenarios":
+                try:
+                    index_path = dataset_root / "scenario_index.csv"
+                    if not index_path.is_file():
+                        raise FileNotFoundError
+                    with index_path.open("r", encoding="utf-8", newline="") as stream:
+                        scenarios = list(csv.DictReader(stream))
+                    self.send_json({"dataset_id": parts[2], "scenarios": scenarios})
+                except FileNotFoundError:
+                    self.send_json({"error": "数据集场景索引尚未生成"}, 404)
+                except (OSError, csv.Error) as exc:
+                    self.send_json({"error": str(exc)}, 500)
+                return
+            if len(parts) == 5 and parts[3] == "scenarios":
+                scenario_id = parts[4]
+                if not scenario_id.replace("_", "").isalnum():
+                    self.send_json({"error": "无效的场景 ID"}, 400)
+                    return
+                query = parse_qs(urlparse(self.path).query)
+                view = query.get("view", ["measurement"])[0]
+                if view not in ("measurement", "truth"):
+                    self.send_json({"error": "view 只能是 measurement 或 truth"}, 400)
+                    return
+                scenario_dir = dataset_root / "scenarios" / scenario_id
+                csv_path = scenario_dir / "timeseries.csv"
+                metadata_path = scenario_dir / "metadata.json"
+                try:
+                    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                    with csv_path.open("r", encoding="utf-8", newline="") as stream:
+                        reader = csv.DictReader(stream)
+                        fields = reader.fieldnames or []
+                        if view == "measurement":
+                            selected = [name for name in fields if name.startswith("measurement_") and not name.endswith(("_valid", "_updated"))]
+                        else:
+                            selected = [name for name in fields if name.startswith("truth_")]
+                        if not selected:
+                            raise ValueError("所选视图没有可用通道")
+                        rows = list(reader)
+                    stride = max(1, math.ceil(len(rows) / 1800))
+                    sampled = rows[::stride]
+                    if sampled and sampled[-1] is not rows[-1]:
+                        sampled.append(rows[-1])
+                    channels = {}
+                    for name in selected:
+                        values = []
+                        for row in sampled:
+                            try:
+                                value = float(row[name])
+                            except (ValueError, TypeError):
+                                value = None
+                            values.append(value if value is not None and math.isfinite(value) else None)
+                        channel = name.removeprefix("measurement_").removeprefix("truth_")
+                        valid = [row.get(name + "_valid") == "1" for row in sampled] if view == "measurement" else None
+                        updated = [row.get(name + "_updated") == "1" for row in sampled] if view == "measurement" else None
+                        channels[channel] = {"label": channel, "values": values, "valid": valid, "updated": updated}
+                    self.send_json({
+                        "dataset_id": parts[2], "scenario": metadata, "view": view,
+                        "time": [float(row["time_s"]) for row in sampled], "channels": channels,
+                    })
+                except FileNotFoundError:
+                    self.send_json({"error": "场景文件不存在"}, 404)
+                except (OSError, ValueError, json.JSONDecodeError, csv.Error) as exc:
+                    self.send_json({"error": str(exc)}, 500)
                 return
             try:
                 self.send_json(json.loads((job_dir / "job.json").read_text(encoding="utf-8")))
