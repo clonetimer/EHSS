@@ -106,7 +106,8 @@ function drawOverlay(canvas,runs,key){
  ctx.font="10px system-ui";ctx.strokeStyle="#293646";ctx.fillStyle="#8190a3";ctx.lineWidth=1;
  for(let i=0;i<4;i++){const y=p.t+(H-p.t-p.b)*i/3;ctx.beginPath();ctx.moveTo(p.l,y);ctx.lineTo(W-p.r,y);ctx.stroke();ctx.fillText(fmt(max-(max-min)*i/3),2,y+3)}
  const colors=["#5b9bd5","#52b5a4","#d6a45c","#b28bd8"];
- runs.forEach((run,j)=>{ctx.strokeStyle=colors[j%colors.length];ctx.lineWidth=1.8;ctx.beginPath();let started=false;const end=run.time[run.time.length-1]||1;run.series[key].values.forEach((v,i)=>{if(v===null||!Number.isFinite(v)){started=false;return}const x=p.l+(W-p.l-p.r)*(run.time[i]/end);const y=p.t+(H-p.t-p.b)*(1-(v-min)/(max-min));if(!started){ctx.moveTo(x,y);started=true}else ctx.lineTo(x,y)});ctx.stroke()});
+ const commonEnd=Math.max(...runs.map(run=>run.time[run.time.length-1]||0),1e-9);
+ runs.forEach((run,j)=>{ctx.strokeStyle=colors[j%colors.length];ctx.lineWidth=1.8;ctx.beginPath();let started=false;run.series[key].values.forEach((v,i)=>{if(v===null||!Number.isFinite(v)){started=false;return}const x=p.l+(W-p.l-p.r)*(run.time[i]/commonEnd);const y=p.t+(H-p.t-p.b)*(1-(v-min)/(max-min));if(!started){ctx.moveTo(x,y);started=true}else ctx.lineTo(x,y)});ctx.stroke()});
  ctx.fillStyle="#8190a3";ctx.fillText("0 s",p.l,H-6);ctx.fillText(fmt(Math.max(...runs.map(r=>r.time[r.time.length-1]||0)))+" s",W-48,H-6);
 }
 function renderComparison(runs){
