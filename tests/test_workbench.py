@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +68,25 @@ def main() -> int:
         assert sine["run"]["profile"] == "diagnosis"
         assert sine["run"]["command_profile"] == "sine"
         assert len(sine["series"]["command"]["values"]) == len(sine["time"])
+
+        fault = request("/api/runs", {
+            "profile": "diagnosis", "stop_time": 0.05, "output_dt": 0.005,
+            "command_profile": "step", "command_start": 0.01,
+            "fault_type": "cylinder_internal_leakage", "fault_profile": "ramp",
+            "fault_start": 0.01, "fault_end": 0.04, "fault_severity": 0.5,
+        })
+        assert fault["run"]["status"] == "completed"
+        assert fault["run"]["fault_type"] == "cylinder_internal_leakage"
+        assert fault["run"]["fault_severity"] == 0.5
+
+        try:
+            request("/api/runs", {
+                "profile": "simscape", "stop_time": 0.05, "output_dt": 0.005,
+                "command_start": 0.01, "fault_type": "pump_speed_loss",
+            })
+            raise AssertionError("pump fault must require diagnosis profile")
+        except HTTPError as error:
+            assert error.code == 400
 
         history = request("/api/runs")
         assert any(item["run_id"] == run["run_id"] for item in history["runs"])
