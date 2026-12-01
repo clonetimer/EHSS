@@ -157,6 +157,24 @@ def main() -> int:
             assert response.headers.get("Content-Type") == "application/zip"
             assert archive[:2] == b"PK"
 
+        sensor_dataset_response = request("/api/datasets", {
+            "mode": "default", "stop_time": 1.2, "output_dt": 0.01,
+            "scenario_id": "position_sensor_bias_task_step",
+        })
+        sensor_dataset_id = sensor_dataset_response["dataset_id"]
+        sensor_dataset = None
+        for _ in range(120):
+            sensor_dataset = request("/api/datasets/" + sensor_dataset_id)
+            if sensor_dataset["status"] in ("completed", "failed"):
+                break
+            time.sleep(0.25)
+        assert sensor_dataset is not None and sensor_dataset["status"] == "completed", sensor_dataset
+        sensor_path = "/api/datasets/" + sensor_dataset_id + "/scenarios/position_sensor_bias_task_step"
+        sensor_measurement = request(sensor_path + "?view=measurement")
+        sensor_truth = request(sensor_path + "?view=truth")
+        measured = sensor_measurement["channels"]["position_m"]["values"][-1]
+        true_position = sensor_truth["channels"]["position_m"]["values"][-1]
+        assert abs(measured - true_position) > 1e-4, (measured, true_position)
         print("EHSS Workbench end-to-end smoke test: PASS")
         return 0
     finally:
