@@ -134,8 +134,13 @@ class Handler(BaseHTTPRequestHandler):
                 "channels": {k: {"label": v[1], "unit": v[2]} for k, v in CHANNELS.items()},
                 "executable": executable,
                 "error": error,
+                "command_profiles": [
+                    {"id": "step", "name": "阶跃"}, {"id": "ramp", "name": "斜坡"},
+                    {"id": "sine", "name": "正弦"}, {"id": "doublet", "name": "双脉冲"},
+                    {"id": "multistep", "name": "多阶跃"}, {"id": "random", "name": "带限随机"},
+                ],
                 "fault_injection": False,
-                "note": "当前首版运行入口使用原生 CLI 的预设激励；交互式激励与故障事件配置将在后续阶段接入。",
+                "note": "激励由 EHSS C++ 内核生成；故障事件交互将在后续阶段接入。",
             })
             return
         if path == "/api/runs":
@@ -199,6 +204,19 @@ class Handler(BaseHTTPRequestHandler):
             output_dt = finite_number(payload.get("output_dt", 0.001), "输出采样间隔", 0.0001, 0.05)
             if stop / output_dt > 100_000:
                 raise ValueError("采样点数不能超过 100000")
+            command_profile = payload.get("command_profile", "step")
+            if command_profile not in ("step", "ramp", "sine", "doublet", "multistep", "random"):
+                raise ValueError("不支持的激励类型")
+            command_start = finite_number(payload.get("command_start", 0.1), "激励开始时间", 0.0, stop)
+            command_before = finite_number(payload.get("command_before", 0.0), "指令初值", -0.04, 0.04)
+            command_after = finite_number(payload.get("command_after", 0.015), "阶跃终值", -0.04, 0.04)
+            command_amplitude = finite_number(payload.get("command_amplitude", 0.005), "激励幅值", 0.0, 0.04)
+            command_frequency = finite_number(payload.get("command_frequency", 1.5), "激励频率", 0.01, 20.0)
+            command_rate = finite_number(payload.get("command_rate", 0.04), "斜坡速率", 0.0001, 1.0)
+            command_phase = finite_number(payload.get("command_phase", 0.0), "激励相位", -6.283185307, 6.283185307)
+            command_seed = payload.get("command_seed", 12345)
+            if isinstance(command_seed, bool) or not isinstance(command_seed, int) or not 0 <= command_seed <= 2**32 - 1:
+                raise ValueError("随机种子必须是 0 到 4294967295 的整数")
             executable = cli_path(self.build_dir)
         except (ValueError, TypeError, json.JSONDecodeError, FileNotFoundError) as exc:
             self.send_json({"error": str(exc)}, 400)
@@ -216,6 +234,15 @@ class Handler(BaseHTTPRequestHandler):
         command = [
             str(executable), "--profile", profile, "--stop", str(stop),
             "--output-dt", str(output_dt), "--output", str(run_dir),
+            "--command-profile", command_profile,
+            "--command-start", str(command_start),
+            "--command-before", str(command_before),
+            "--command-after", str(command_after),
+            "--command-amplitude", str(command_amplitude),
+            "--command-frequency", str(command_frequency),
+            "--command-rate", str(command_rate),
+            "--command-phase", str(command_phase),
+            "--command-seed", str(command_seed),
         ]
         try:
             completed = subprocess.run(
@@ -231,6 +258,15 @@ class Handler(BaseHTTPRequestHandler):
                 "profile_name": "Simscape 对齐档" if profile == "simscape" else "诊断扩展档",
                 "stop_time": stop,
                 "output_dt": output_dt,
+                "command_profile": command_profile,
+                "command_start": command_start,
+                "command_before": command_before,
+                "command_after": command_after,
+                "command_amplitude": command_amplitude,
+                "command_frequency": command_frequency,
+                "command_rate": command_rate,
+                "command_phase": command_phase,
+                "command_seed": command_seed,
                 "created_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(started)),
                 "elapsed_seconds": round(time.time() - started, 3),
                 "status": "completed",
