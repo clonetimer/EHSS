@@ -161,9 +161,9 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 <main>
 <section class="tab-panel active" id="deviceTab">
 <div class="device-top-actions">
-<button id="deviceModelConfig">模型配置</button>
-<button class="action-primary" id="deviceCreateRun">创建仿真</button>
-<button id="deviceOpenReplay">▷　打开仿真回放</button>
+<button type="button" id="deviceModelConfig">模型配置</button>
+<button type="button" class="action-primary" id="deviceCreateRun">创建仿真</button>
+<button type="button" id="deviceOpenReplay">▷　打开仿真回放</button>
 </div>
 <div class="device-panel" id="devicePanel">
 <div class="device-stage">
@@ -257,7 +257,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 <button class="component-button" data-component="reservoir"><span class="component-icon">▱</span><span>油箱与回油</span></button>
 </div>
 <div class="component-detail" id="componentDetail"><strong>泵站与电机</strong><p>将机械能转换为液压能，为伺服阀和作动器提供压力油源。实时动画中的转子速度来自 C++ 仿真状态。</p></div>
-<button class="secondary" id="deviceDetailLink" style="margin-top:12px">查看传感测量部件</button>
+<button type="button" class="secondary" id="deviceDetailLink" style="margin-top:12px">查看传感测量部件</button>
 </aside>
 <div class="subsystem-navigation">
 <strong>分系统导航</strong>
@@ -368,7 +368,7 @@ const $=id=>document.getElementById(id);
  const resultCharts=document.createElement("section");resultCharts.className="result-subpanel";resultCharts.dataset.resultPanel="charts";
  resultSummary.appendChild(cards[0]);resultCharts.appendChild(cards[1]);
  [["summary","结果摘要"],["charts","物理量曲线"]].forEach(([id,label],index)=>{
-  const button=document.createElement("button");button.type="button";button.className="result-subtab"+(index===0?" active":"");button.textContent=label;
+  const button=document.createElement("button");button.type="button";button.className="result-subtab"+(index===0?" active":"");button.textContent=label;button.dataset.resultTab=id;
   button.onclick=()=>{resultNav.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===button));resultBody.querySelectorAll(".result-subpanel").forEach(x=>x.classList.toggle("active",x.dataset.resultPanel===id));if(id==="charts"&&latest)render(latest)};
   resultNav.appendChild(button);
  });
@@ -381,7 +381,7 @@ const $=id=>document.getElementById(id);
  const datasetBrowse=document.createElement("section");datasetBrowse.className="dataset-subpanel";datasetBrowse.dataset.datasetPanel="browse";
  datasetGenerate.appendChild(cards[3]);datasetBrowse.appendChild(cards[4]);
  [["generate","生成任务"],["browse","场景浏览"]].forEach(([id,label],index)=>{
-  const button=document.createElement("button");button.type="button";button.className="dataset-subtab"+(index===0?" active":"");button.textContent=label;
+  const button=document.createElement("button");button.type="button";button.className="dataset-subtab"+(index===0?" active":"");button.textContent=label;button.dataset.datasetTab=id;
   button.onclick=()=>{datasetNav.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===button));datasets.querySelectorAll(".dataset-subpanel").forEach(x=>x.classList.toggle("active",x.dataset.datasetPanel===id));if(id==="browse"&&explorerData)renderExplorerChannel()};
   datasetNav.appendChild(button);
  });
@@ -403,7 +403,7 @@ const $=id=>document.getElementById(id);
   if(group.id==="excitation"){const heading=Array.from(aside.querySelectorAll("h3")).find(x=>x.textContent.includes("作动器激励"));if(heading)panel.insertBefore(heading,panel.firstChild)}
   if(group.id==="fault"){const heading=Array.from(aside.querySelectorAll("h3")).find(x=>x.textContent.includes("单故障实验"));if(heading)panel.insertBefore(heading,panel.firstChild);const notice=aside.querySelector(".notice");if(notice)panel.appendChild(notice)}
   configContent.appendChild(panel);
-  const button=document.createElement("button");button.type="button";button.className="config-subtab"+(index===0?" active":"");button.textContent=group.label;
+  const button=document.createElement("button");button.type="button";button.className="config-subtab"+(index===0?" active":"");button.textContent=group.label;button.dataset.configTab=group.id;
   button.onclick=()=>{configNav.querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===button));configContent.querySelectorAll(".config-subpanel").forEach(x=>x.classList.toggle("active",x.dataset.configPanel===group.id))};
   configNav.appendChild(button);
  });
