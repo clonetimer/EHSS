@@ -109,3 +109,6 @@ install(DIRECTORY matlab/ DESTINATION share/ehss/matlab)
 install(FILES python/ehss_ctypes.py python/align_simscape.py python/check_simscape_parameter_contract.py
     python/analyze_identifiability.py DESTINATION share/ehss/python)
 install(FILES README.md CHANGELOG.md DESTINATION share/ehss)
+
+# Optional local web workbench (Python standard library only).
+install(DIRECTORY workbench/ DESTINATION share/ehss/workbench)
