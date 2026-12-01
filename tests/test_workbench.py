@@ -43,7 +43,8 @@ def main() -> int:
         assert capabilities is not None, "workbench server did not become ready"
         assert capabilities["ready"], capabilities.get("error")
         assert capabilities["engine"] == "EHSS C++ Thermal Liquid DAE"
-        assert capabilities["fault_injection"] is False
+        assert capabilities["fault_injection"] is True
+        assert len(capabilities["fault_types"]) == 14
 
         result = request("/api/runs", {
             "profile": "simscape", "stop_time": 0.05, "output_dt": 0.005,
