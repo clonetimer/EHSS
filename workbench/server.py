@@ -187,10 +187,24 @@ def audit_dataset(root: Path) -> dict:
             if not metadata_path.is_file() or not timeseries_path.is_file():
                 raise ValueError(f"场景 {scenario_id} 缺少 metadata 或 timeseries")
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            required_metadata = {
+                "schema_version", "model_version", "parameter_profile", "experiment_id",
+                "task_id", "scenario_id", "split", "seed", "faults", "sensors",
+                "sample_count", "finite",
+            }
+            if not required_metadata.issubset(metadata):
+                raise ValueError(f"场景 {scenario_id} 元数据缺少必需字段")
             if metadata.get("schema_version") != manifest["schema_version"] or metadata.get("finite") is not True:
                 raise ValueError(f"场景 {scenario_id} 元数据协议或 finite 标记异常")
             if metadata.get("scenario_id") != scenario_id or metadata.get("split") != item["split"]:
                 raise ValueError(f"场景 {scenario_id} 元数据 ID 或 split 不一致")
+            if metadata.get("parameter_profile") not in ("simscape_compatible", "diagnosis_extended", "custom"):
+                raise ValueError(f"场景 {scenario_id} 参数档无效")
+            if metadata.get("split") not in ("train", "val", "validation", "test", "test_unseen", "identifiability"):
+                raise ValueError(f"场景 {scenario_id} split 标签不符合数据协议")
+            sensors = metadata.get("sensors")
+            if not isinstance(sensors, list) or len(sensors) != 11 or len({sensor.get("channel") for sensor in sensors}) != 11:
+                raise ValueError(f"场景 {scenario_id} 传感器配置不完整或通道重复")
             with timeseries_path.open("r", encoding="utf-8", newline="") as csv_stream:
                 reader = csv.DictReader(csv_stream)
                 fields = set(reader.fieldnames or [])
