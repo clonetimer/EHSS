@@ -24,6 +24,7 @@ button{border:0;border-radius:8px;padding:11px 14px;cursor:pointer;font-weight:6
 table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;padding:10px;border-bottom:1px solid #293646}th{color:#8190a3;font-weight:500}
 .muted{color:#8190a3}.empty{padding:32px;text-align:center;color:#8190a3;font-size:13px}.notice{font-size:12px;color:#d6b77b;background:#30291c;border:1px solid #59472b;border-radius:8px;padding:11px;line-height:1.5}
 .error{font-size:12px;color:#ff9e9e;white-space:pre-wrap;margin-top:10px}.hidden{display:none}
+.dataset-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #293646;font-size:12px}.dataset-meta{color:#8190a3;margin-top:5px}.status-pill{font-size:10px;border:1px solid #3c4a5c;border-radius:20px;padding:3px 8px;color:#aab8c8}.status-pill.done{color:#7bd2ad;border-color:#347c60}.status-pill.failed{color:#ff9e9e;border-color:#854646}
 @media(max-width:900px){main{grid-template-columns:1fr;padding:14px}.grid{grid-template-columns:1fr 1fr}.chart-grid{grid-template-columns:1fr}header{padding:0 16px}}
 </style>
 </head>
@@ -66,6 +67,18 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 </div></div>
 <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h2 style="margin:0">物理量时序</h2><span class="muted" id="chartHint" style="font-size:11px">等待真实仿真结果</span></div><div class="chart-grid" id="charts"><div class="empty">运行仿真后，在此查看 EHSS C++ 内核输出的曲线。</div></div></div>
 <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="margin:0">历史运行</h2><button class="secondary" id="refresh">刷新</button></div><div id="history" class="empty">正在读取运行记录…</div></div>
+<div class="panel">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h2 style="margin:0">诊断数据集</h2><button class="secondary" id="refreshDatasets">刷新</button></div>
+<div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+<div class="field"><label for="datasetMode">数据集类型</label><select id="datasetMode"><option value="default">默认诊断集（27 基础场景 × 6 激励）</option><option value="identifiability">单激励可辨识性集</option><option value="designed">多激励可辨识性集</option></select></div>
+<div class="field"><label for="datasetStop">仿真时长 <span>秒</span></label><input id="datasetStop" type="number" min=".05" max="3" step=".05" value=".8"></div>
+<div class="field"><label for="datasetDt">输出间隔 <span>秒</span></label><input id="datasetDt" type="number" min=".001" max=".05" step=".001" value=".01"></div>
+</div>
+<div class="field"><label for="datasetScenario">可选：只生成指定场景 ID</label><input id="datasetScenario" type="text" placeholder="留空则生成所选模式的全部场景"></div>
+<div class="notice">数据集由 EHSS 原生数据集生成器产生。工作台会检查协议版本、场景数、样本数、测量通道、truth 有限性及 measurement / truth 分离，再生成 ZIP 和 SHA-256 校验清单。分类训练集规模较大，暂不开放工作台批量生成。</div>
+<button class="primary" id="generateDataset">生成诊断数据集</button><div id="datasetError" class="error"></div>
+<div id="datasetJobs" style="margin-top:14px" class="empty">正在读取数据集记录…</div>
+</div>
 </section>
 </main>
 <script>
@@ -83,6 +96,45 @@ $("run").onclick=async()=>{$("run").disabled=true;$("run").textContent="仿真�
 $("commandProfile").onchange();
 $("profile").onchange();
 $("refresh").onclick=refreshHistory;
+
+async function refreshDatasets(){
+ try{
+  const data=await api("/api/datasets");
+  if(!data.datasets.length){$("datasetJobs").className="empty";$("datasetJobs").textContent="暂无数据集任务";return}
+  $("datasetJobs").className="";
+  $("datasetJobs").innerHTML="";
+  data.datasets.forEach(job=>{
+   const row=document.createElement("div");row.className="dataset-row";
+   const left=document.createElement("div");
+   const name=document.createElement("strong");name.textContent=job.name+" · "+job.dataset_id;
+   const meta=document.createElement("div");meta.className="dataset-meta";
+   meta.textContent=job.status==="completed"?(job.audit.scenario_count+" 场景 · "+job.audit.sample_count.toLocaleString()+" 样本 · "+job.elapsed_seconds+" s"):job.status==="failed"?(job.error||"生成失败"):(job.scenario_count_expected+" 场景 · 正在生成");
+   left.append(name,meta);
+   const right=document.createElement("div");
+   const badge=document.createElement("span");badge.className="status-pill "+(job.status==="completed"?"done":job.status==="failed"?"failed":"");badge.textContent=job.status==="completed"?"验收通过":job.status==="failed"?"失败":"生成中";
+   right.appendChild(badge);
+   if(job.status==="completed"){const link=document.createElement("a");link.className="secondary";link.style.display="inline-block";link.style.marginLeft="8px";link.href="/api/datasets/"+job.dataset_id+"/download";link.textContent="下载 ZIP";right.appendChild(link)}
+   row.append(left,right);$("datasetJobs").appendChild(row);
+  });
+ }catch(e){$("datasetJobs").textContent=e.message}
+}
+async function pollDataset(id){
+ try{
+  const job=await api("/api/datasets/"+id);
+  if(job.status==="completed"||job.status==="failed"){await refreshDatasets();$("generateDataset").disabled=false;$("generateDataset").textContent="生成诊断数据集";if(job.status==="failed")$("datasetError").textContent=job.error||"数据集生成失败";else $("datasetError").textContent="数据集审计通过："+job.audit.scenario_count+" 场景、"+job.audit.sample_count.toLocaleString()+" 样本";return}
+  $("datasetError").textContent="任务 "+id+"：正在生成 "+job.scenario_count_expected+" 个场景…";
+  window.setTimeout(()=>pollDataset(id),1000);
+ }catch(e){$("datasetError").textContent=e.message;$("generateDataset").disabled=false;$("generateDataset").textContent="生成诊断数据集"}
+}
+$("generateDataset").onclick=async()=>{
+ $("generateDataset").disabled=true;$("generateDataset").textContent="正在提交…";$("datasetError").textContent="";
+ try{
+  const result=await api("/api/datasets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:$("datasetMode").value,stop_time:$("datasetStop").value,output_dt:$("datasetDt").value,scenario_id:$("datasetScenario").value.trim()||null})});
+  $("generateDataset").textContent="数据集生成中…";await refreshDatasets();pollDataset(result.dataset_id);
+ }catch(e){$("datasetError").textContent=e.message;$("generateDataset").disabled=false;$("generateDataset").textContent="生成诊断数据集"}
+};
+$("refreshDatasets").onclick=refreshDatasets;
+refreshDatasets();
 (async()=>{try{const c=await api("/api/capabilities");$("dot").classList.toggle("ok",c.ready);$("engineStatus").textContent=c.ready?"EHSS 仿真内核已就绪":"仿真内核未就绪";if(!c.ready)$("error").textContent=c.error; }catch(e){$("engineStatus").textContent="服务连接失败";$("error").textContent=e.message}await refreshHistory()})();
 window.addEventListener("resize",()=>{if(latest)render(latest)});
 </script>
