@@ -457,6 +457,33 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         global RUNNING
         request_path = urlparse(self.path).path
+        if request_path == "/api/compare":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 16_384:
+                    raise ValueError("请求体大小无效")
+                payload = json.loads(self.rfile.read(length))
+                run_ids = payload.get("run_ids")
+                if not isinstance(run_ids, list) or not 2 <= len(run_ids) <= 4:
+                    raise ValueError("请选择 2 到 4 次运行进行对比")
+                if len(set(run_ids)) != len(run_ids) or any(
+                    not isinstance(value, str) or not value.isalnum() for value in run_ids
+                ):
+                    raise ValueError("运行 ID 无效或重复")
+                comparisons = []
+                for run_id in run_ids:
+                    run_dir = RUNS / run_id
+                    meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+                    result = load_run(run_dir)
+                    comparisons.append({"run": meta, "time": result["time"], "series": result["series"]})
+                self.send_json({"runs": comparisons})
+            except FileNotFoundError:
+                self.send_json({"error": "所选运行记录不存在"}, 404)
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+            except OSError as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
         if request_path == "/api/datasets":
             global DATASET_RUNNING
             try:
