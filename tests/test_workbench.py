@@ -130,6 +130,23 @@ def main() -> int:
         assert audit["truth_values_finite"] is True
         assert audit["task_profiles"] == {"step": 1}
         assert "measurement_position_m" in audit["measurement_valid_ratio"]
+        scenario_list = request("/api/datasets/" + dataset_id + "/scenarios")
+        assert len(scenario_list["scenarios"]) == 1
+        scenario_path = "/api/datasets/" + dataset_id + "/scenarios/normal_000_task_step"
+        measurement_view = request(scenario_path + "?view=measurement")
+        truth_view = request(scenario_path + "?view=truth")
+        assert measurement_view["view"] == "measurement"
+        assert truth_view["view"] == "truth"
+        assert "position_m" in measurement_view["channels"]
+        assert "position_m" in truth_view["channels"]
+        assert len(measurement_view["time"]) == len(measurement_view["channels"]["position_m"]["values"])
+        assert measurement_view["channels"]["position_m"]["valid"] is not None
+        assert truth_view["channels"]["position_m"]["valid"] is None
+        try:
+            request(scenario_path + "?view=both")
+            raise AssertionError("mixed measurement/truth view must be rejected")
+        except HTTPError as error:
+            assert error.code == 400
         with urlopen(BASE + "/api/datasets/" + dataset_id + "/download", timeout=30) as response:
             archive = response.read()
             assert response.headers.get("Content-Type") == "application/zip"
