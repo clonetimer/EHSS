@@ -9,7 +9,30 @@
 header{height:64px;border-bottom:1px solid #283342;display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#151c26;position:sticky;top:0;z-index:2}
 .brand{font-weight:700;letter-spacing:.2px}.brand small{display:block;color:#8795a7;font-size:11px;font-weight:500;margin-top:3px}
 .status{font-size:12px;color:#aab8c8;display:flex;align-items:center;gap:8px}.dot{width:8px;height:8px;border-radius:50%;background:#d59b48}.dot.ok{background:#4bb78b}
-main{max-width:1440px;margin:auto;padding:24px;display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px}
+main{max-width:1440px;margin:auto;padding:20px 24px;display:block}
+.tabbar{max-width:1440px;margin:18px auto 0;padding:0 24px;display:flex;gap:8px;overflow-x:auto}
+.tab-button{background:transparent;color:#91a0b2;border:1px solid #2b394a;padding:10px 16px;white-space:nowrap}
+.tab-button.active{background:#20364b;color:#eaf4ff;border-color:#477eaa}
+.tab-panel{display:none}.tab-panel.active{display:block}
+.sim-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
+.sim-results{display:flex;flex-direction:column;gap:18px;min-width:0}
+.device-panel{display:flex;flex-direction:column;gap:16px}
+.device-svg{width:100%;height:auto;display:block;background:#101923;border:1px solid #2a394a;border-radius:10px}
+.device-svg text{font-family:Inter,"Microsoft YaHei",sans-serif;fill:#b7c6d6;font-size:13px}
+.device-svg .pipe{fill:none;stroke:#4d9ed0;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+.device-svg .return-pipe{fill:none;stroke:#d39a54;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.device-svg .component{fill:#1c2b3a;stroke:#91a6bb;stroke-width:2}
+.device-svg .fluid{fill:#3b8fbe;opacity:.25}
+.device-svg .flow-dot{fill:#83d4ff;filter:drop-shadow(0 0 3px #5ab7ed)}
+.device-svg .moving{transition:transform .16s linear}
+.device-svg .pump-rotor{transform-origin:190px 172px}
+.live-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.live-metrics .metric strong{font-size:17px}
+.live-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.live-actions .primary{width:auto;margin:0}
+.live-status{font-size:12px;color:#9eafc1}
+.live-chart{height:170px;width:100%;display:block}
+@media(max-width:900px){.sim-layout{grid-template-columns:1fr}.tabbar{padding:0 14px}.live-metrics{grid-template-columns:1fr 1fr}main{padding:14px}}
 .panel{background:#171f2a;border:1px solid #293646;border-radius:12px;padding:18px}
 h2{font-size:15px;margin:0 0 16px}h3{font-size:13px;color:#aab8c8;margin:0 0 12px}
 .field{margin:14px 0}.field label{display:flex;justify-content:space-between;font-size:12px;color:#aab8c8;margin-bottom:7px}.field input,.field select{width:100%;background:#0f151d;color:#e8edf4;border:1px solid #344255;border-radius:7px;padding:10px}
@@ -30,7 +53,72 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 </head>
 <body>
 <header><div class="brand">EHSS <small>电液伺服系统 · 仿真工作台</small></div><div class="status"><span id="dot" class="dot"></span><span id="engineStatus">正在检查仿真内核</span></div></header>
+<nav class="tabbar" id="workbenchTabs" aria-label="工作台页面">
+<button class="tab-button active" data-tab="deviceTab">设备实时监视</button>
+<button class="tab-button" data-tab="simulationTab">仿真配置与结果</button>
+<button class="tab-button" data-tab="historyTab">实验记录</button>
+<button class="tab-button" data-tab="datasetTab">诊断数据集</button>
+</nav>
 <main>
+<section class="tab-panel active" id="deviceTab">
+<div class="device-panel">
+<div class="panel">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+<div><h2 style="margin:0 0 5px">电液伺服系统 · 连续仿真</h2><div class="live-status" id="liveStatus">等待启动原生 C++ DAE 连续仿真</div></div>
+<div class="live-actions"><label class="muted" for="liveSpeed" style="font-size:12px">仿真速度</label><select id="liveSpeed" style="background:#0f151d;color:#e8edf4;border:1px solid #344255;border-radius:7px;padding:8px"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select><button class="primary" id="liveStart">启动连续仿真</button><button class="secondary" id="livePause" disabled>暂停</button><button class="secondary" id="liveResume" disabled>继续</button><button class="secondary" id="liveStop" disabled>停止</button></div>
+</div>
+<div class="notice" style="margin-top:14px">连续模式直接驱动 EHSS C++ ThermalLiquidSession，并按墙钟时间推进求解器；动画位置来自真实状态量。此模式是软实时交互演示，不提供硬实时、HIL 或设备控制保证。模型档案、激励和单故障配置沿用“仿真配置与结果”页的设置。</div>
+</div>
+<div class="panel">
+<div class="live-metrics">
+<div class="metric"><span>仿真时间</span><strong id="liveTime">0.000 s</strong></div>
+<div class="metric"><span>作动器位移</span><strong id="livePosition">— m</strong></div>
+<div class="metric"><span>A / B 腔压力</span><strong id="livePressure">— / — MPa</strong></div>
+<div class="metric"><span>阀芯位置</span><strong id="liveSpool">— mm</strong></div>
+</div>
+<svg class="device-svg" id="hydraulicSchematic" viewBox="0 0 980 380" role="img" aria-label="电液伺服系统液压原理示意图，动画由 C++ 仿真状态驱动">
+<defs>
+<marker id="arrowBlue" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#4d9ed0"/></marker>
+<marker id="arrowAmber" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#d39a54"/></marker>
+</defs>
+<text x="28" y="28">油箱 / 回油</text>
+<rect class="component" x="30" y="225" width="112" height="92" rx="8"/><path d="M38 255 H134 V309 H38 Z" class="fluid"/><path d="M38 255 H134" stroke="#4d9ed0" stroke-width="2"/>
+<text x="86" y="344" text-anchor="middle">Reservoir</text>
+<path class="return-pipe" d="M142 270 H190 V205"/>
+<g class="pump-rotor" id="pumpRotor"><circle class="component" cx="190" cy="172" r="31"/><path d="M174 172 H206 M190 156 V188" stroke="#91a6bb" stroke-width="4"/></g>
+<text x="190" y="122" text-anchor="middle">泵站</text>
+<path class="pipe" d="M221 172 H285" marker-end="url(#arrowBlue)"/>
+<rect class="component" x="285" y="145" width="92" height="54" rx="6"/><path d="M297 172 H365 M310 158 L352 186 M352 158 L310 186" stroke="#91a6bb" stroke-width="2"/>
+<text x="331" y="126" text-anchor="middle">过滤器</text>
+<path class="pipe" d="M377 172 H450" marker-end="url(#arrowBlue)"/>
+<rect class="component" x="450" y="126" width="156" height="92" rx="5"/>
+<g id="valveSpool" class="moving"><rect x="500" y="145" width="56" height="54" rx="3" fill="#36516b" stroke="#9cb3c9" stroke-width="2"/><path d="M508 172 H548 M528 152 V192" stroke="#d9e8f5" stroke-width="3"/></g>
+<path d="M502 126 V218 M554 126 V218" stroke="#718ba4" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="528" y="108" text-anchor="middle">四通伺服阀</text>
+<path class="pipe" d="M606 148 H670 V112 H735" marker-end="url(#arrowBlue)"/>
+<path class="return-pipe" d="M606 197 H670 V264 H735" marker-end="url(#arrowAmber)"/>
+<rect class="component" x="735" y="78" width="202" height="222" rx="12"/>
+<rect x="751" y="96" width="170" height="186" rx="5" fill="#152332" stroke="#718ba4" stroke-width="2"/>
+<rect class="fluid" x="755" y="100" width="76" height="178"/>
+<rect class="fluid" x="841" y="100" width="76" height="178"/>
+<g id="pistonGroup" class="moving"><rect x="827" y="94" width="18" height="190" rx="3" fill="#d5dfe8" stroke="#fff" stroke-width="1"/><rect x="844" y="174" width="80" height="12" rx="4" fill="#91a6bb"/></g>
+<text x="836" y="326" text-anchor="middle">双作用液压缸</text>
+<text x="788" y="60" text-anchor="middle">A 腔</text><text x="882" y="60" text-anchor="middle">B 腔</text>
+<path class="return-pipe" d="M735 264 H700 V335 H86 V317" marker-end="url(#arrowAmber)"/>
+<circle class="flow-dot" id="flowDot1" r="6" cx="248" cy="172"/><circle class="flow-dot" id="flowDot2" r="6" cx="414" cy="172"/><circle class="flow-dot" id="flowDot3" r="6" cx="650" cy="148"/>
+<text x="28" y="372" fill="#8396aa">示意拓扑与状态联动 · 非 CAD 装配模型</text>
+</svg>
+<div class="live-status" id="liveDetail" style="margin-top:10px">尚无实时遥测</div>
+</div>
+<div class="panel">
+<h2>连续仿真趋势</h2>
+<div class="chart-grid">
+<div class="chart-card"><h3>作动器位移 <span class="muted">m</span></h3><canvas id="livePositionChart" class="live-chart"></canvas></div>
+<div class="chart-card"><h3>A 腔压力 <span class="muted">Pa</span></h3><canvas id="livePressureChart" class="live-chart"></canvas></div>
+</div>
+</div>
+</div>
+</section>
 <aside class="panel">
 <h2>仿真配置</h2>
 <div class="field"><label for="profile">模型档案</label><select id="profile"><option value="simscape">Simscape 对齐档</option><option value="diagnosis">诊断扩展档</option></select><div class="hint" id="profileHint">受控压力源与等效方向阀，用于轨迹对齐。</div></div>
@@ -95,6 +183,24 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 </main>
 <script>
 const $=id=>document.getElementById(id);
+(function organizeTabs(){
+ const main=$("main"),aside=main.querySelector("aside"),content=main.querySelector(".content");
+ const cards=Array.from(content.children);
+ const sim=document.createElement("section");sim.id="simulationTab";sim.className="tab-panel";
+ const layout=document.createElement("div");layout.className="sim-layout";
+ const results=document.createElement("div");results.className="sim-results";
+ layout.append(aside,results);sim.appendChild(layout);results.append(cards[0],cards[1]);
+ const history=document.createElement("section");history.id="historyTab";history.className="tab-panel";history.appendChild(cards[2]);
+ const datasets=document.createElement("section");datasets.id="datasetTab";datasets.className="tab-panel";datasets.append(cards[3],cards[4]);
+ main.append(sim,history,datasets);content.remove();
+ document.querySelectorAll(".tab-button").forEach(button=>button.addEventListener("click",()=>{
+  document.querySelectorAll(".tab-button").forEach(item=>item.classList.toggle("active",item===button));
+  document.querySelectorAll(".tab-panel").forEach(panel=>panel.classList.toggle("active",panel.id===button.dataset.tab));
+  if(latest&&button.dataset.tab==="simulationTab")render(latest);
+  if(explorerData&&button.dataset.tab==="datasetTab")renderExplorerChannel();
+  if(button.dataset.tab==="deviceTab")resizeLiveCharts();
+ }));
+})();
 let latest=null;
 const channelOrder=["command","position","velocity","pressure_a","pressure_b","supply_pressure","flow_supply","spool","coil_current"];
 function fmt(v){if(v===null||v===undefined||!Number.isFinite(Number(v)))return "—";const n=Number(v);return Math.abs(n)>=1000?n.toExponential(3):n.toPrecision(4)}
