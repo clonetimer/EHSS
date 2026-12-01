@@ -66,6 +66,12 @@ FAULT_TYPES = {
     "pump_leakage": "泵内泄漏增加",
     "pump_speed_loss": "泵转速下降",
     "pump_regulator_drift": "泵调压漂移",
+    "position_sensor_bias": "位置传感器偏置",
+    "position_sensor_delay": "位置传感器延迟",
+    "position_sensor_dropout": "位置传感器丢包",
+    "position_sensor_stuck": "位置传感器卡死",
+    "pressure_a_sensor_quantization": "A 腔压力传感器量化",
+    "temperature_a_sensor_drift": "A 腔温度传感器漂移",
 }
 PUMP_FAULTS = {"pump_vol_efficiency", "pump_leakage", "pump_speed_loss", "pump_regulator_drift"}
 
