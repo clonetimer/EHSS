@@ -7,6 +7,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 ehss::tl::FaultEvent make_fault(const std::string& name) {
