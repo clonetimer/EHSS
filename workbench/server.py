@@ -848,7 +848,7 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
         self.wfile.write(body)
 
     def do_POST(self) -> None:
-        global RUNNING
+        global RUNNING, LIVE_STATE
         request_path = urlparse(self.path).path
         if request_path == "/api/live/start":
             try:
