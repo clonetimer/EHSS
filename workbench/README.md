@@ -38,6 +38,7 @@ py workbench/server.py --build-dir build-release
 - 图形化生成默认诊断集、单激励可辨识性集和多激励可辨识性集；支持指定单个场景进行小规模验证。
 - 数据集生成后自动审计协议版本、场景与样本数量、测量通道、truth 有限性和 measurement/truth 分离。
 - 审计通过后生成 ZIP，并在 `workbench_audit.json` 中记录 SHA-256 校验值。
+- 支持按场景浏览数据集时序；测量视图与 truth 标签视图通过独立 API 请求，避免两类数据混合。测量视图同时显示各通道有效率和更新率。
 - 调用 EHSS 原生 Thermal Liquid CLI 执行仿真。
 - 展示位移、速度、A/B 腔压力、泵出口压力、供油流量、阀芯位移和线圈电流的真实时序曲线。
 - 保存运行参数、摘要和原始 CSV；支持历史记录重载。
