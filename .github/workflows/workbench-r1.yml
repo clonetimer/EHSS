@@ -7,19 +7,28 @@ on:
     branches: [main]
 
 jobs:
-  linux-release-and-workbench:
-    runs-on: ubuntu-latest
+  release-and-workbench:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install build tools
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
       - name: Configure
+        if: runner.os == 'Linux'
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEHSS_BUILD_TESTS=ON
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build -DEHSS_BUILD_TESTS=ON
       - name: Build
-        run: cmake --build build --parallel 2
+        run: cmake --build build --config Release --parallel 2
       - name: C++ tests
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build -C Release --output-on-failure
       - name: Python syntax check
-        run: python3 -m py_compile workbench/server.py tests/test_workbench.py
+        run: python -m py_compile workbench/server.py tests/test_workbench.py
       - name: Workbench end-to-end smoke test
-        run: python3 tests/test_workbench.py
+        run: python tests/test_workbench.py
