@@ -93,6 +93,31 @@ def main() -> int:
         assert any(item["run_id"] == run["run_id"] for item in history["runs"])
         restored = request("/api/runs/" + run["run_id"])
         assert restored["run"]["run_id"] == run["run_id"]
+
+        dataset_response = request("/api/datasets", {
+            "mode": "default", "stop_time": 0.05, "output_dt": 0.005,
+            "scenario_id": "normal_000_task_step",
+        })
+        dataset_id = dataset_response["dataset_id"]
+        assert dataset_response["status"] == "queued"
+        dataset = None
+        for _ in range(120):
+            dataset = request("/api/datasets/" + dataset_id)
+            if dataset["status"] in ("completed", "failed"):
+                break
+            time.sleep(0.25)
+        assert dataset is not None and dataset["status"] == "completed", dataset
+        audit = dataset["audit"]
+        assert audit["passed"] is True
+        assert audit["scenario_count"] == 1
+        assert audit["sample_count"] >= 2
+        assert audit["measurement_truth_separated"] is True
+        assert audit["truth_values_finite"] is True
+        with urlopen(BASE + "/api/datasets/" + dataset_id + "/download", timeout=30) as response:
+            archive = response.read()
+            assert response.headers.get("Content-Type") == "application/zip"
+            assert archive[:2] == b"PK"
+
         print("EHSS Workbench end-to-end smoke test: PASS")
         return 0
     finally:
