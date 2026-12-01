@@ -97,8 +97,9 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 <body>
 <header><div class="brand">EHSS <small>电液伺服系统 · 仿真工作台</small></div><div class="status"><span id="dot" class="dot"></span><span id="engineStatus">正在检查仿真内核</span></div></header>
 <nav class="tabbar" id="workbenchTabs" aria-label="工作台页面">
-<button class="tab-button active" data-tab="deviceTab">设备实时监视</button>
-<button class="tab-button" data-tab="simulationTab">仿真配置与结果</button>
+<button class="tab-button active" data-tab="deviceTab">设备总览</button>
+<button class="tab-button" data-tab="liveTab">连续仿真</button>
+<button class="tab-button" data-tab="simulationTab">仿真配置</button>
 <button class="tab-button" data-tab="historyTab">实验记录</button>
 <button class="tab-button" data-tab="datasetTab">诊断数据集</button>
 </nav>
@@ -213,6 +214,25 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;p
 <button class="subsystem-button" data-subsystem="fluid">管路与油液</button>
 </div>
 </div>
+</div>
+</section>
+<section class="tab-panel" id="liveTab">
+<div class="live-workspace">
+<div class="panel live-control-panel">
+<div class="live-heading"><div><h2 style="margin:0 0 5px">连续仿真控制</h2><div class="live-status" id="liveStatus">等待启动原生 C++ DAE 连续仿真</div></div>
+<div class="live-actions"><label class="muted" for="liveSpeed" style="font-size:12px">仿真速度</label><select id="liveSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select><button class="primary" id="liveStart" type="button">启动</button><button class="secondary" id="livePause" type="button" disabled>暂停</button><button class="secondary" id="liveResume" type="button" disabled>继续</button><button class="secondary" id="liveStop" type="button" disabled>停止</button></div></div>
+<p class="hint">使用原生 EHSS C++ ThermalLiquidSession 按墙钟节奏推进 DAE。设备动画在「设备总览」页查看。本模式为软实时交互，不提供硬实时、HIL 或真实设备控制保证。</p>
+</div>
+<div class="live-metrics">
+<div class="metric"><span>仿真时间</span><strong id="liveTime">0.000 s</strong></div>
+<div class="metric"><span>作动器位移</span><strong id="livePosition">— m</strong></div>
+<div class="metric"><span>A / B 腔压力</span><strong id="livePressure">— / — MPa</strong></div>
+<div class="metric"><span>阀芯位置</span><strong id="liveSpool">— mm</strong></div>
+</div>
+<div class="panel"><div class="live-status" id="liveDetail">尚无实时遥测</div><div class="chart-grid" style="margin-top:12px">
+<div class="chart-card"><h3>作动器位移 <span class="muted">m</span></h3><canvas id="livePositionChart" class="live-chart"></canvas></div>
+<div class="chart-card"><h3>A 腔压力 <span class="muted">Pa</span></h3><canvas id="livePressureChart" class="live-chart"></canvas></div>
+</div></div>
 </div>
 </section>
 <aside class="panel" id="simulationConfig">
