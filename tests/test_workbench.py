@@ -179,6 +179,10 @@ def main() -> int:
         true_position = sensor_truth["channels"]["position_m"]["values"][-1]
         assert abs(measured - true_position) > 1e-4, (measured, true_position)
         ui = (ROOT / "workbench" / "static" / "index.html").read_text(encoding="utf-8")
+        assert '<main id="main">' in ui
+        assert 'const main=$("main"),aside=$("simulationConfig")' in ui
+        assert '#deviceTab.active{display:flex;flex-direction:column;gap:8px;overflow:hidden}' in ui
+        assert '#deviceTab{display:flex;flex-direction:column' not in ui
         assert 'data-tab="deviceTab"' in ui
         assert 'data-tab="liveTab"' in ui
         assert 'data-tab="simulationTab"' in ui
