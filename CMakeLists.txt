@@ -17,7 +17,9 @@ if(UNIX AND NOT APPLE)
 endif()
 
 if(MSVC)
-    add_compile_options(/W4 /permissive-)
+    # Source files and public headers are UTF-8; keep MSVC's source and execution
+    # character sets consistent with GCC/Clang and avoid ACP-936 token corruption.
+    add_compile_options(/W4 /permissive- /utf-8)
 else()
     add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 endif()
