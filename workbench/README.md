@@ -34,7 +34,15 @@ R2-B 首批设备联动：`/api/device-registry` 提供部件/分系统映射；
 
 R2 在独立分支推进，不改变 R1 正式版。设计计划见 [WORKBENCH_UI_R2_PLAN.md](../docs/WORKBENCH_UI_R2_PLAN.md)，设计规范见 [WORKBENCH_UI_DESIGN_SYSTEM_R2.md](../docs/WORKBENCH_UI_DESIGN_SYSTEM_R2.md)。设备部件与分系统映射以 [device_registry.json](device_registry.json) 为基线；参数组映射复用 `workbench/parameters.py`。
 
-科研实验分析现从原始 `thermal_liquid_network.csv` 全部采样行计算指标，图表仍使用降采样序列。 每个 Run 同时保存 `reproducibility.json`，记录配置快照、随机种子、仿真 CLI 哈希、CSV/摘要文件 SHA-256 和运行时平台信息；可通过 `/api/runs/{run_id}/reproducibility` 核验文件完整性。 实验分析及 HTML 科研报告同时列出 Run ID、分组、模型/故障/采样摘要和配置/清单哈希。 运行历史支持“按原配置重跑”：从复现清单恢复物理参数、激励、故障和随机种子，生成新 Run 并保留源 Run 追溯，不覆盖原始记录。 R2 产品验收任务和发布阻断项见 `docs/WORKBENCH_R2_ACCEPTANCE_MATRIX.md`。SHA-256 完整性校验不等同于跨平台数值确定性证明。 组间统计前会校验所有 Run 的采样间隔均匀性、采样间隔一致性和时间网格相位；默认不兼容时拒绝比较。研究者可显式填写重采样间隔启用分段线性插值，目标间隔不得小于最粗源采样间隔，并在分析结果/HTML 报告中查看留一法局部残差诊断。该残差不是严格误差上界，重采样可能平滑源采样之间的动态。分组指标提供 Run 间样本标准差、标准误和 CV 作为描述性离散程度；单次 Run 或均值接近零时相应指标不计算。该统计不构成置信区间或显著性检验，研究者需确认分组内 Run 确属可比较的重复实验。
+科研实验分析从原始 `thermal_liquid_network.csv` 的全部采样行计算指标；交互图表使用降采样序列以控制浏览器负载。多 Run 时间轴默认执行兼容性检查；只有研究者显式指定重采样间隔时才执行分段线性插值，并展示留一法局部残差诊断。分组统计按 Run 等权，提供重复运行的样本标准差、标准误和 CV 等描述性指标，不提供置信区间或显著性检验。
+
+每个成功 Run 自动保存 `reproducibility.json`，记录模型、参数、激励、随机种子、故障配置、仿真 CLI 哈希、运行时平台信息，以及原始 CSV/摘要 JSON 的 SHA-256。可通过 `/api/runs/{run_id}/reproducibility` 核验完整性。科研实验分析与 HTML 实验报告列出 Run ID、实验分组、模型/故障/采样摘要和配置/清单哈希。
+
+运行历史支持“按原配置重跑”：服务端先校验源 Run 的清单、配置哈希和原始结果文件哈希，再从清单恢复仿真配置，创建新的 Run 并保留源 Run 追溯，不覆盖原记录。源结果遭到修改时会拒绝重跑。
+
+注意报告口径：单次 Run 报告与科研实验多 Run 分析报告是不同用途；多 Run 科研统计以原始 CSV 为依据，图表降采样仅用于交互展示。SHA-256 完整性校验不等同于数字签名，也不证明跨平台数值确定性。
+
+R2 产品验收任务和发布阻断项见 [WORKBENCH_R2_ACCEPTANCE_MATRIX.md](../docs/WORKBENCH_R2_ACCEPTANCE_MATRIX.md)。
 
 ## R1 首版能力
 
