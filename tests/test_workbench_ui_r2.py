@@ -55,6 +55,7 @@ def main() -> int:
     assert 'if path == "/api/device-registry":' in server
     assert 'path.endswith("/reproducibility")' in server
     assert 'request_path.endswith("/replay")' in server and "replayed_from_run_id" in server
+    assert "源 Run 结果文件完整性校验失败" in server
     assert 'ehss-run-reproducibility/1.0' in server
     assert '("配置 SHA-256", meta.get("configuration_sha256"))' in server
     assert "Preserve report access for R1 Runs" in server
