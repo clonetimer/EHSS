@@ -42,6 +42,8 @@ def main() -> int:
     assert "time_axis_compatibility" in html and "采样时间轴" in html
     assert 'id="resampleInterval"' in html and "resample_dt" in html
     assert "重采样误差诊断" in html and "leave_one_out_max_abs_residual" in html
+    assert '/api/runs/"+run.run_id+"/reproducibility' in html
+    assert 'reproducibilityLink.textContent="复现证据"' in html
     server = (ROOT / "workbench" / "server.py").read_text(encoding="utf-8")
     assert 'PARAMETER_PROFILES = RUNS / "parameter_profiles"' in server
     assert 'if path == "/api/parameter-profiles":' in server
@@ -49,6 +51,8 @@ def main() -> int:
     assert 'def do_DELETE(self)' in server
     assert '"parameter_profile_id": parameter_profile_id' in server
     assert 'if path == "/api/device-registry":' in server
+    assert 'path.endswith("/reproducibility")' in server
+    assert 'ehss-run-reproducibility/1.0' in server
     assert ".tab-panel.active{display:block}" in html
     assert "#deviceTab.active{display:flex" in html
     assert "#deviceTab{display:flex" not in html
