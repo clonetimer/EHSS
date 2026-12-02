@@ -1874,9 +1874,21 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
                 return
             replay_source_id = parts[2]
             try:
-                source_manifest_path = RUNS / replay_source_id / "reproducibility.json"
+                source_run_dir = RUNS / replay_source_id
+                source_meta = json.loads((source_run_dir / "run.json").read_text(encoding="utf-8"))
+                if source_meta.get("status") != "completed":
+                    raise ValueError("源 Run 尚未成功完成，不能重跑")
+                source_manifest_path = source_run_dir / "reproducibility.json"
                 source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
+                if sha256_file(source_manifest_path) != source_meta.get("reproducibility_manifest_sha256"):
+                    raise ValueError("源 Run 复现清单哈希不匹配")
                 source_config = source_manifest["configuration"]
+                if canonical_json_sha256(source_config) != source_manifest.get("configuration_sha256"):
+                    raise ValueError("源 Run 配置快照哈希不匹配")
+                for artifact_name, artifact_record in source_manifest.get("artifacts", {}).items():
+                    artifact_path = source_run_dir / artifact_name
+                    if not artifact_path.is_file() or sha256_file(artifact_path) != artifact_record.get("sha256"):
+                        raise ValueError(f"源 Run 结果文件完整性校验失败：{artifact_name}")
                 excitation = source_config["excitation"]
                 fault = source_config["fault"]
                 payload = {
