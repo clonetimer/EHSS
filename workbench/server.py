@@ -1864,14 +1864,61 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
             self.send_json({"dataset_id": job_id, "status": "queued",
                             "scenario_count_expected": prepared["scenario_count"]}, 202)
             return
+        replay_source_id = None
+        replay_source_manifest_sha256 = None
+        payload = None
+        if request_path.startswith("/api/runs/") and request_path.endswith("/replay"):
+            parts = request_path.strip("/").split("/")
+            if len(parts) != 4 or not parts[2].isalnum():
+                self.send_json({"error": "无效的源 Run ID"}, 400)
+                return
+            replay_source_id = parts[2]
+            try:
+                source_manifest_path = RUNS / replay_source_id / "reproducibility.json"
+                source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
+                source_config = source_manifest["configuration"]
+                excitation = source_config["excitation"]
+                fault = source_config["fault"]
+                payload = {
+                    "profile": source_config["model_profile"],
+                    "stop_time": source_config["stop_time_s"],
+                    "output_dt": source_config["output_dt_s"],
+                    "command_profile": excitation["profile"],
+                    "command_start": excitation["start_s"],
+                    "command_before": excitation["before"],
+                    "command_after": excitation["after"],
+                    "command_amplitude": excitation["amplitude"],
+                    "command_frequency": excitation["frequency_hz"],
+                    "command_rate": excitation["rate"],
+                    "command_phase": excitation["phase_rad"],
+                    "command_seed": excitation["seed"],
+                    "fault_type": fault["type"],
+                    "physical_parameters": source_config.get("physical_parameters", {}),
+                }
+                if fault["type"] != "none":
+                    payload.update({
+                        "fault_profile": fault["profile"],
+                        "fault_start": fault["start_s"],
+                        "fault_end": fault["end_s"],
+                        "fault_severity": fault["severity"],
+                    })
+                replay_source_manifest_sha256 = sha256_file(source_manifest_path)
+                request_path = "/api/runs"
+            except FileNotFoundError:
+                self.send_json({"error": "源 Run 缺少复现清单，无法按原配置重跑"}, 409)
+                return
+            except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+                self.send_json({"error": f"源 Run 复现清单无效：{exc}"}, 400)
+                return
         if request_path != "/api/runs":
             self.send_json({"error": "接口不存在"}, 404)
             return
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if length <= 0 or length > 16_384:
-                raise ValueError("请求体大小无效")
-            payload = json.loads(self.rfile.read(length))
+            if payload is None:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 16_384:
+                    raise ValueError("请求体大小无效")
+                payload = json.loads(self.rfile.read(length))
             profile = payload.get("profile", "simscape")
             if profile not in ("simscape", "diagnosis"):
                 raise ValueError("不支持的模型档案")
@@ -2007,6 +2054,8 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
                 "accepted_steps": result["summary"].get("accepted_steps"),
                 "rejected_steps": result["summary"].get("rejected_steps"),
                 "finite": result["summary"].get("finite"),
+                "replayed_from_run_id": replay_source_id,
+                "replay_source_manifest_sha256": replay_source_manifest_sha256,
             }
             csv_path = run_dir / "thermal_liquid_network.csv"
             summary_path = run_dir / "thermal_liquid_network_summary.json"
@@ -2042,6 +2091,10 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
                 "schema_version": "ehss-run-reproducibility/1.0",
                 "run_id": run_id,
                 "created_at": meta["created_at"],
+                "replay_source": (
+                    {"run_id": replay_source_id, "manifest_sha256": replay_source_manifest_sha256}
+                    if replay_source_id else None
+                ),
                 "configuration": reproducibility_config,
                 "configuration_sha256": canonical_json_sha256(reproducibility_config),
                 "engine": {
