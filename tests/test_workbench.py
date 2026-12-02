@@ -157,7 +157,7 @@ def main() -> int:
         listed_experiments = request("/api/experiments")
         assert any(item["experiment_id"] == research["experiment_id"] for item in listed_experiments["experiments"])
         loaded_experiment = request("/api/experiments/" + research["experiment_id"])
-        assert loaded_experiment["groups"][0]["run_ids"] == [run["run_id"]]
+        assert loaded_experiment["groups"][0]["run_ids"] == [run["run_id"], replicate_run["run_id"]]
         try:
             request("/api/experiments/" + research["experiment_id"] + "/runs", {
                 "run_id": "doesnotexist123", "group_id": "fault",
