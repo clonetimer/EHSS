@@ -131,7 +131,8 @@ def main() -> int:
         assert windowed_analysis["steady_window"] == {"start_time": 0.02, "end_time": 0.04}
         assert windowed_analysis["steady_group_summaries"]
         steady_baseline = next(item for item in windowed_analysis["steady_group_summaries"] if item["id"] == "baseline")
-        assert steady_baseline["channels"]["position"]["run_count"] == 2\n        assert steady_baseline["channels"]["position"]["run_mean_dispersion"]["sample_stddev"] is not None
+        assert steady_baseline["channels"]["position"]["run_count"] == 2
+        assert steady_baseline["channels"]["position"]["run_mean_dispersion"]["sample_stddev"] is not None
         try:
             request("/api/experiments/" + research["experiment_id"] + "/analysis?start_time=0.01&end_time=0.04&steady_start=0.00&steady_end=0.02")
             raise AssertionError("steady window outside analysis interval must be rejected")
@@ -139,7 +140,8 @@ def main() -> int:
             assert error.code == 400
         baseline_summary = next(item for item in analysis["group_summaries"] if item["id"] == "baseline")
         assert "position" in baseline_summary["channels"]
-        assert "mean_of_run_means" in baseline_summary["channels"]["position"]\n        assert baseline_summary["channels"]["position"]["run_count"] == 2\n        assert baseline_summary["channels"]["position"]["run_mean_dispersion"]["standard_error"] is not None\n        assert baseline_summary["channels"]["position"]["run_mean_dispersion"]["dispersion_status"] == "descriptive"
+        assert "mean_of_run_means" in baseline_summary["channels"]["position"]\n        assert baseline_summary["channels"]["position"]["run_count"] == 2
+        assert baseline_summary["channels"]["position"]["run_mean_dispersion"]["standard_error"] is not None\n        assert baseline_summary["channels"]["position"]["run_mean_dispersion"]["dispersion_status"] == "descriptive"
         assert "parameter_differences" in analysis and "effects_vs_baseline" in analysis
         fault_delta = next(item for item in analysis["parameter_differences"] if item["run_id"] == fault_run["run_id"])
         assert fault_delta["fault_changed"] is True
