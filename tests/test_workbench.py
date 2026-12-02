@@ -71,8 +71,6 @@ def main() -> int:
         assert capabilities["ready"], capabilities.get("error")
         assert capabilities["engine"] == "EHSS C++ Thermal Liquid DAE"
         assert capabilities["fault_injection"] is True
-                assert len(capabilities["fault_types"]) == 14
-
         assert len(capabilities["fault_types"]) == 14
 
         result = request("/api/runs", {
