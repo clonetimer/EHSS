@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [feat/workbench-ui-r2]
+  pull_request:
+    branches: [main]
 
 jobs:
   runner-diagnostic:
