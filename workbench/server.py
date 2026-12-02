@@ -932,6 +932,95 @@ class Handler(BaseHTTPRequestHandler):
                     continue
             self.send_json({"experiments": items[:100]})
             return
+        if path.startswith("/api/experiments/") and path.endswith("/analysis"):
+            parts = path.strip("/").split("/")
+            if len(parts) != 4 or not parts[2].isalnum():
+                self.send_json({"error": "实验 ID 无效"}, 400)
+                return
+            try:
+                experiment = json.loads((EXPERIMENTS / parts[2] / "experiment.json").read_text(encoding="utf-8"))
+                groups = []
+                run_metadata = {}
+                comparison_keys = (
+                    "profile", "stop_time", "output_dt", "command_profile", "command_start",
+                    "command_before", "command_after", "command_amplitude", "command_frequency",
+                    "command_rate", "command_phase", "command_seed",
+                )
+                for group in experiment.get("groups", []):
+                    group_runs = []
+                    for run_id in group.get("run_ids", []):
+                        if run_id not in run_metadata:
+                            run_path = RUNS / run_id / "run.json"
+                            run_meta = json.loads(run_path.read_text(encoding="utf-8"))
+                            result = load_run(RUNS / run_id)
+                            metrics = {}
+                            for key, channel in result["series"].items():
+                                values = [value for value in channel["values"] if value is not None and math.isfinite(value)]
+                                if not values:
+                                    continue
+                                metrics[key] = {
+                                    "label": channel["label"], "unit": channel["unit"],
+                                    "min": min(values), "max": max(values),
+                                    "mean": sum(values) / len(values),
+                                    "rms": math.sqrt(sum(value * value for value in values) / len(values)),
+                                    "last": values[-1], "sample_count": len(values),
+                                }
+                            run_metadata[run_id] = {
+                                "run": run_meta, "metrics": metrics,
+                                "time": result["time"], "series": result["series"],
+                            }
+                        item = run_metadata[run_id]
+                        run = item["run"]
+                        group_runs.append({
+                            "run_id": run_id, "profile_name": run.get("profile_name"),
+                            "fault_name": run.get("fault_name"), "parameter_profile_name": run.get("parameter_profile_name"),
+                            "stop_time": run.get("stop_time"), "output_dt": run.get("output_dt"),
+                            "sample_count": run.get("sample_count"), "metrics": item["metrics"],
+                        })
+                    groups.append({"id": group.get("id"), "label": group.get("label"), "runs": group_runs})
+                baseline_runs = next((group["runs"] for group in groups if group["id"] == "baseline"), [])
+                reference = run_metadata[baseline_runs[0]["run_id"]]["run"] if baseline_runs else None
+                consistency = []
+                for group in groups:
+                    for run_item in group["runs"]:
+                        candidate = run_metadata[run_item["run_id"]]["run"]
+                        differences = []
+                        if reference:
+                            for key in comparison_keys:
+                                if candidate.get(key) != reference.get(key):
+                                    differences.append({"field": key, "reference": reference.get(key), "candidate": candidate.get(key)})
+                        consistency.append({
+                            "run_id": run_item["run_id"], "group_id": group["id"],
+                            "compatible_with_baseline": not differences, "differences": differences,
+                        })
+                group_summaries = []
+                for group in groups:
+                    keys = set.intersection(*(set(run_item["metrics"]) for run_item in group["runs"])) if group["runs"] else set()
+                    channels = {}
+                    for key in sorted(keys):
+                        records = [run_item["metrics"][key] for run_item in group["runs"]]
+                        channels[key] = {
+                            "label": records[0]["label"], "unit": records[0]["unit"],
+                            "run_count": len(records),
+                            "mean_of_run_means": sum(item["mean"] for item in records) / len(records),
+                            "mean_of_run_rms": sum(item["rms"] for item in records) / len(records),
+                            "min": min(item["min"] for item in records),
+                            "max": max(item["max"] for item in records),
+                        }
+                    group_summaries.append({"id": group["id"], "label": group["label"], "run_count": len(group["runs"]), "channels": channels})
+                self.send_json({
+                    "experiment_id": experiment["experiment_id"], "name": experiment["name"],
+                    "objective": experiment.get("objective"), "groups": groups,
+                    "group_summaries": group_summaries, "consistency": consistency,
+                    "comparison_basis": "Each run's saved, downsampled workbench series. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values.",
+                    "consistency_basis": "Checks model profile, simulation duration, output interval and excitation settings against the first baseline run. Fault and physical-parameter changes are treated as independent variables.",
+                    "limitations": ["Metrics use downsampled display series, not full-rate raw CSV.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
+                })
+            except FileNotFoundError:
+                self.send_json({"error": "实验或运行结果不存在"}, 404)
+            except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+            return
         if path.startswith("/api/experiments/"):
             parts = path.strip("/").split("/")
             if len(parts) == 3 and parts[2].isalnum():
