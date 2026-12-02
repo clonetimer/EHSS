@@ -107,6 +107,10 @@ def main() -> int:
             "physical_parameters": saved_profile["physical_parameters"],
         })
         replicate_run = replicate_result["run"]
+        replicate_evidence = request("/api/runs/" + replicate_run["run_id"] + "/reproducibility")
+        assert replicate_evidence["integrity_ok"] is True
+        assert replicate_evidence["manifest"]["configuration_sha256"] == reproducibility["manifest"]["configuration_sha256"]
+        assert replicate_evidence["manifest"]["artifacts"]["thermal_liquid_network.csv"]["sha256"] == reproducibility["manifest"]["artifacts"]["thermal_liquid_network.csv"]["sha256"]
         request("/api/experiments/" + research["experiment_id"] + "/runs", {
             "run_id": replicate_run["run_id"], "group_id": "baseline",
         }, method="POST")
