@@ -76,3 +76,17 @@
 - `actions`：支持的真实 UI 操作；没有真实动作时只作为详情入口。
 
 禁止把尚未建模的部件或状态显示成真实设备能力。
+
+
+## 外部设计体系参考（调研依据）
+
+本项目只借鉴设计原则和交互模式，不复制品牌资产或直接引入整套前端框架。
+
+- [Siemens Industrial Experience](https://ix.siemens.io/docs/home/overview)：工业软件设计体系，提供设计指南、组件、图标、样式和主题；其组件分类覆盖应用框架、导航层级、布局、表单、操作、系统反馈和数据展示。
+- [Siemens iX Components overview](https://ix.siemens.io/docs/components/overview)：应用框架、Tabs、Cards、Forms、Buttons、Status、Tables、KPI 等组件的组织方式，作为 EHSS 页面结构和组件目录参考。
+- [Siemens iX Accessibility](https://ix.siemens.io/docs/guidelines/accessibility/overview)：参考键盘可操作性、可见焦点、颜色与文本双重状态表达、输入反馈和错误恢复原则。
+
+采用原则：
+1. iX 作为工业交互主参考，但不直接引入 React/Angular/Web Components 依赖；R1 当前为原生 HTML/CSS/JavaScript，R2 先在现有技术栈建立一致的设计令牌和组件契约。
+2. 组件按 EHSS 领域对象重新命名和组合，不照搬 Siemens 品牌配色或专有视觉资产。
+3. 设备状态必须同时有文字/图标表达；物理量始终显示单位；参数范围和数据来源可追溯。
