@@ -6,12 +6,15 @@ ROOT = Path(__file__).resolve().parent
 def main():
     if sys.version_info < (3, 11):
         raise RuntimeError("Bundled Python 3.11 or newer is required")
-    for required in ("workbench/server.py", "workbench/static/index.html", "schemas", "tests/test_workbench.py"):
+    for required in ("workbench/server.py", "workbench/parameters.py", "workbench/static/index.html", "schemas", "tests/test_workbench.py"):
         if not (ROOT / required).exists():
             raise RuntimeError("Package file missing: " + required)
     for name in ("ehss_tl_cli.exe", "ehss_dataset_cli.exe", "ehss.dll"):
         if not (ROOT / "build" / "bin" / name).is_file():
             raise RuntimeError("Missing native binary: " + name)
+    sys.path.insert(0, str(ROOT / "workbench"))
+    import parameters  # noqa: F401
+    print("EHSS R2 Preview package layout: PASS")
     if "--check-only" in sys.argv:
         print("EHSS R2 Preview environment check: PASS")
         return 0
