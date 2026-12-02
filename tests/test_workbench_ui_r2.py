@@ -19,7 +19,7 @@ def main() -> int:
     ids = [item["id"] for item in components]
     assert len(ids) == len(set(ids)) == 8
     for item in components:
-        assert item["svg_selector"] in html, f"missing SVG binding for {item['id']}"
+        assert re.search(r'data-component=["\\']' + re.escape(item["id"]) + r'["\\']', html), f"missing SVG binding for {item['id']}"
         assert item["subsystem"] in {entry["id"] for entry in registry["subsystems"]}
         if item["parameter_group"] is not None:
             assert f'("{item["parameter_group"]}",' in parameters
