@@ -38,6 +38,11 @@ def main() -> int:
     assert 'window.openModelParameterGroup=async function(groupId)' in html
     assert 'updateComponentTelemetry(snapshot)' in html
     server = (ROOT / "workbench" / "server.py").read_text(encoding="utf-8")
+    assert 'PARAMETER_PROFILES = RUNS / "parameter_profiles"' in server
+    assert 'if path == "/api/parameter-profiles":' in server
+    assert 'if request_path == "/api/parameter-profiles":' in server
+    assert 'def do_DELETE(self)' in server
+    assert '"parameter_profile_id": parameter_profile_id' in server
     assert 'if path == "/api/device-registry":' in server
     assert ".tab-panel.active{display:block}" in html
     assert "#deviceTab.active{display:flex" in html
