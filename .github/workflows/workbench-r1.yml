@@ -33,7 +33,9 @@ jobs:
         with:
           node-version: 22
       - name: Python syntax check
-        run: python -m py_compile workbench/server.py tests/test_workbench.py
+        run: python -m py_compile workbench/server.py tests/test_workbench.py tests/test_workbench_ui_r2.py
+      - name: Workbench UI R2 foundation contract
+        run: python tests/test_workbench_ui_r2.py
       - name: Linux launcher syntax check
         if: runner.os == 'Linux'
         run: bash -n workbench/start_workbench.sh
