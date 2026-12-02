@@ -33,6 +33,7 @@ STATIC = Path(__file__).resolve().parent / "static"
 RUNS = ROOT / "results" / "workbench"
 DATASETS = RUNS / "datasets"
 PARAMETER_PROFILES = RUNS / "parameter_profiles"
+EXPERIMENTS = RUNS / "experiments"
 NATIVE_LOCK = threading.Lock()
 DATASET_LOCK = threading.Lock()
 DATASET_RUNNING = False
@@ -914,6 +915,34 @@ class Handler(BaseHTTPRequestHandler):
                 "note": "首版支持单故障预设实验；组合故障和传感器故障配置尚未开放。",
             })
             return
+        if path == "/api/experiments":
+            EXPERIMENTS.mkdir(parents=True, exist_ok=True)
+            items = []
+            for experiment_path in sorted(EXPERIMENTS.glob("*/experiment.json"), key=lambda item: item.stat().st_mtime, reverse=True):
+                try:
+                    item = json.loads(experiment_path.read_text(encoding="utf-8"))
+                    items.append({
+                        "experiment_id": item.get("experiment_id"), "name": item.get("name"),
+                        "objective": item.get("objective"), "created_at": item.get("created_at"),
+                        "updated_at": item.get("updated_at"),
+                        "run_count": sum(len(group.get("run_ids", [])) for group in item.get("groups", [])),
+                        "groups": [{"id": group.get("id"), "label": group.get("label"), "run_count": len(group.get("run_ids", []))} for group in item.get("groups", [])],
+                    })
+                except (OSError, json.JSONDecodeError):
+                    continue
+            self.send_json({"experiments": items[:100]})
+            return
+        if path.startswith("/api/experiments/"):
+            parts = path.strip("/").split("/")
+            if len(parts) == 3 and parts[2].isalnum():
+                try:
+                    item = json.loads((EXPERIMENTS / parts[2] / "experiment.json").read_text(encoding="utf-8"))
+                    self.send_json(item)
+                except FileNotFoundError:
+                    self.send_json({"error": "实验不存在"}, 404)
+                except (OSError, json.JSONDecodeError) as exc:
+                    self.send_json({"error": str(exc)}, 500)
+                return
         if path == "/api/parameter-profiles":
             PARAMETER_PROFILES.mkdir(parents=True, exist_ok=True)
             profiles = []
@@ -1098,6 +1127,70 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
     def do_POST(self) -> None:
         global RUNNING, LIVE_STATE
         request_path = urlparse(self.path).path
+        if request_path == "/api/experiments":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 16_384:
+                    raise ValueError("请求体大小无效")
+                payload = json.loads(self.rfile.read(length))
+                name = str(payload.get("name", "")).strip()
+                objective = str(payload.get("objective", "")).strip()
+                if not name or len(name) > 80:
+                    raise ValueError("实验名称必须为 1–80 个字符")
+                if len(objective) > 1000:
+                    raise ValueError("实验目标不能超过 1000 个字符")
+                experiment_id = uuid.uuid4().hex[:16]
+                now = time.strftime("%Y-%m-%d %H:%M:%S")
+                item = {
+                    "schema_version": "ehss-research-experiment/1.0",
+                    "experiment_id": experiment_id, "name": name, "objective": objective,
+                    "created_at": now, "updated_at": now,
+                    "groups": [
+                        {"id": "baseline", "label": "基准组", "description": "正常参数、无故障基准运行", "run_ids": []},
+                        {"id": "fault", "label": "故障组", "description": "故障类型或严重度变化", "run_ids": []},
+                        {"id": "parameter", "label": "参数变化组", "description": "物理参数覆盖变化", "run_ids": []},
+                        {"id": "ablation", "label": "消融组", "description": "模型机制或效应消融对照", "run_ids": []},
+                    ],
+                }
+                write_json_atomic(EXPERIMENTS / experiment_id / "experiment.json", item)
+                self.send_json(item, 201)
+            except (ValueError, TypeError, json.JSONDecodeError, OSError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+            return
+        if request_path.startswith("/api/experiments/") and request_path.endswith("/runs"):
+            parts = request_path.strip("/").split("/")
+            try:
+                if len(parts) != 4 or not parts[2].isalnum():
+                    raise ValueError("实验 ID 无效")
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4096:
+                    raise ValueError("请求体大小无效")
+                payload = json.loads(self.rfile.read(length))
+                group_id = payload.get("group_id")
+                run_id = payload.get("run_id")
+                if not isinstance(run_id, str) or not run_id.isalnum():
+                    raise ValueError("运行 ID 无效")
+                if group_id not in ("baseline", "fault", "parameter", "ablation"):
+                    raise ValueError("实验分组无效")
+                experiment_path = EXPERIMENTS / parts[2] / "experiment.json"
+                item = json.loads(experiment_path.read_text(encoding="utf-8"))
+                run_path = RUNS / run_id / "run.json"
+                run_meta = json.loads(run_path.read_text(encoding="utf-8"))
+                group = next(group for group in item["groups"] if group["id"] == group_id)
+                if run_id not in group["run_ids"]:
+                    group["run_ids"].append(run_id)
+                item["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                write_json_atomic(experiment_path, item)
+                self.send_json({"experiment": item, "group": group, "run": {
+                    "run_id": run_meta.get("run_id"), "profile_name": run_meta.get("profile_name"),
+                    "fault_name": run_meta.get("fault_name"), "parameter_profile_name": run_meta.get("parameter_profile_name"),
+                    "physical_parameters": run_meta.get("physical_parameters", {}),
+                }})
+            except FileNotFoundError:
+                self.send_json({"error": "实验或运行记录不存在"}, 404)
+            except (ValueError, TypeError, KeyError, StopIteration, json.JSONDecodeError, OSError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+            return
         if request_path == "/api/parameter-profiles":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
