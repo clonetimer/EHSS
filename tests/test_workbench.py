@@ -112,6 +112,14 @@ def main() -> int:
         baseline_summary = next(item for item in analysis["group_summaries"] if item["id"] == "baseline")
         assert "position" in baseline_summary["channels"]
         assert "mean_of_run_means" in baseline_summary["channels"]["position"]
+        assert "parameter_differences" in analysis and "effects_vs_baseline" in analysis
+        fault_delta = next(item for item in analysis["parameter_differences"] if item["run_id"] == fault_run["run_id"])
+        assert fault_delta["fault_changed"] is True
+        assert fault_delta["fault_type"] == "valve_internal_leakage"
+        position_effect = next(item for item in analysis["effects_vs_baseline"] if item["group_id"] == "fault" and item["channel"] == "position")
+        assert position_effect["absolute_delta"] == position_effect["candidate_mean"] - position_effect["baseline_mean"]
+        assert position_effect["percent_change_status"] in ("available", "baseline_near_zero")
+        assert "Group summaries weight each Run equally" in analysis["limitations"][1]
         assert "downsampled" in analysis["limitations"][0]
         listed_experiments = request("/api/experiments")
         assert any(item["experiment_id"] == research["experiment_id"] for item in listed_experiments["experiments"])
@@ -322,6 +330,9 @@ def main() -> int:
         assert 'id="assignResearchRuns"' in ui
         assert 'id="analyzeResearchExperiment"' in ui
         assert 'id="researchAnalysis"' in ui
+        assert '实验自变量差异（相对首个基准 Run）' in ui
+        assert '相对基准组的物理量变化' in ui
+        assert 'baseline_near_zero' in (ROOT / "workbench" / "server.py").read_text(encoding="utf-8")
         assert '/api/experiments/"+encodeURIComponent(activeResearchExperimentId)+"/analysis' in ui
         assert 'api("/api/experiments"' in ui
         assert 'api("/api/experiments/"+activeResearchExperimentId+"/runs"' in ui
