@@ -1,6 +1,7 @@
 name: EHSS Workbench R1
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, "feat/ehss-workbench-r1"]
   pull_request:
@@ -49,3 +50,40 @@ jobs:
           if ($errors.Count -gt 0) { throw ($errors | Out-String) }
       - name: Workbench end-to-end smoke test
         run: python tests/test_workbench.py
+
+      - name: Assemble Windows Preview
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $PWD 'preview/EHSS-R2'
+          New-Item -ItemType Directory -Force "$dest/build" | Out-Null
+          foreach ($name in @('ehss_tl_cli.exe','ehss_dataset_cli.exe','ehss.dll')) {
+            $file = Get-ChildItem build -Recurse -File -Filter $name | Select-Object -First 1
+            if (-not $file) { throw "Missing $name" }
+            Copy-Item $file.FullName "$dest/build/"
+          }
+          Copy-Item workbench "$dest/workbench" -Recurse
+          Copy-Item schemas "$dest/schemas" -Recurse
+          New-Item -ItemType Directory -Force "$dest/tests" | Out-Null
+          Copy-Item tests/test_workbench.py "$dest/tests/"
+          Copy-Item packaging/windows-preview/* $dest -Recurse
+          Copy-Item docs/WORKBENCH_R2_ACCEPTANCE_MATRIX.md "$dest/TEST_CHECKLIST.md"
+          @{commit=$env:GITHUB_SHA; run_id=$env:GITHUB_RUN_ID; platform='windows-x64'} | ConvertTo-Json | Set-Content "$dest/VERSION.json" -Encoding UTF8
+          Compress-Archive -Path "$dest/*" -DestinationPath preview/EHSS-R2-Windows-x64.zip -Force
+          Expand-Archive preview/EHSS-R2-Windows-x64.zip preview/extracted
+          Push-Location preview/extracted
+          try {
+            python preview_selftest.py
+            if ($LASTEXITCODE -ne 0) { throw 'Packaged smoke test failed' }
+          } finally { Pop-Location }
+          (Get-FileHash preview/EHSS-R2-Windows-x64.zip -Algorithm SHA256).Hash | Set-Content preview/SHA256.txt
+      - name: Upload Windows Preview
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: EHSS-R2-Windows-x64
+          path: |
+            preview/EHSS-R2-Windows-x64.zip
+            preview/SHA256.txt
+          if-no-files-found: error
