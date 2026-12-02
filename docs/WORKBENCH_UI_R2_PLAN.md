@@ -129,6 +129,7 @@
 - 实验分析 API 暴露每个 Run 的配置哈希、复现清单哈希、模型/故障/采样摘要；实验分析界面和 HTML 科研报告增加 Run 清单与复现标识表。
 - SHA-256 只能证明保存文件与清单记录一致，不等同于跨操作系统、编译器或硬件的数值确定性证明；平台/编译环境仍需纳入科研报告边界。
 - 尚未实现一键重跑、环境容器化封存或跨版本 bitwise reproducibility；当前交付的是可审计输入快照和输出完整性证据。
+- Ubuntu / Windows Release、CTest、Python、UI R2 契约与 Workbench E2E：PASS（CI #46879157801）；后续文档同步提交 CI #46879409938：PASS。
 
 ### R2-E：产品化综合验收
 - Windows PowerShell 5.1 与 Linux 启动、安装路径和依赖检查。
