@@ -1,0 +1,82 @@
+name: EHSS R2 Windows Preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/workbench-ui-r2]
+  pull_request:
+    branches: [main]
+
+jobs:
+  windows-preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python for source validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Configure native build
+        shell: pwsh
+        run: cmake -S . -B build -A x64 -DEHSS_BUILD_TESTS=ON -DEHSS_BUILD_SHARED=ON -DEHSS_BUILD_BENCHMARK=OFF
+      - name: Build native engine
+        run: cmake --build build --config Release --parallel 2
+      - name: Native tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Source workbench tests
+        shell: pwsh
+        run: |
+          python -m py_compile workbench/server.py tests/test_workbench.py tests/test_workbench_ui_r2.py
+          python tests/test_workbench_ui_r2.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/test_workbench.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Assemble portable Windows package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $PWD 'preview/EHSS-R2'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          New-Item -ItemType Directory -Force (Join-Path $stage 'build') | Out-Null
+          cmake --install build --config Release --prefix (Join-Path $stage 'build')
+          if ($LASTEXITCODE -ne 0) { throw 'CMake install failed' }
+          foreach ($name in @('ehss_tl_cli.exe','ehss_dataset_cli.exe','ehss.dll')) {
+            if (-not (Test-Path (Join-Path $stage "build/bin/$name"))) { throw "Installed native file missing: $name" }
+          }
+          Copy-Item workbench (Join-Path $stage 'workbench') -Recurse
+          Copy-Item schemas (Join-Path $stage 'schemas') -Recurse
+          New-Item -ItemType Directory -Force (Join-Path $stage 'tests') | Out-Null
+          Copy-Item tests/test_workbench.py (Join-Path $stage 'tests/test_workbench.py')
+          Copy-Item packaging/windows-preview/* $stage -Recurse
+          Copy-Item docs/WORKBENCH_R2_ACCEPTANCE_MATRIX.md (Join-Path $stage 'TEST_CHECKLIST.md')
+          $pyZip = Join-Path $env:RUNNER_TEMP 'python-3.11.14-embed-amd64.zip'
+          Invoke-WebRequest 'https://www.python.org/ftp/python/3.11.14/python-3.11.14-embed-amd64.zip' -OutFile $pyZip
+          $pyDir = Join-Path $stage 'runtime/python'
+          New-Item -ItemType Directory -Force $pyDir | Out-Null
+          Expand-Archive $pyZip $pyDir -Force
+          $vcDir = Join-Path $env:WINDIR 'System32'
+          foreach ($dll in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll')) {
+            $source = Join-Path $vcDir $dll
+            if (Test-Path $source) { Copy-Item $source $pyDir; Copy-Item $source (Join-Path $stage 'build/bin') }
+          }
+          $version = @{ commit=$env:GITHUB_SHA; run_id=$env:GITHUB_RUN_ID; platform='windows-x64'; python='3.11.14-embedded' }
+          $version | ConvertTo-Json | Set-Content (Join-Path $stage 'VERSION.json') -Encoding utf8
+          $out = Join-Path $PWD 'preview/EHSS-R2-Windows-x64.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $out -Force
+          $extract = Join-Path $PWD 'preview/extracted'
+          Expand-Archive $out $extract -Force
+          Push-Location $extract
+          try {
+            & (Join-Path $extract 'runtime/python/python.exe') preview_selftest.py
+            if ($LASTEXITCODE -ne 0) { throw 'Extracted ZIP self-test failed' }
+          } finally { Pop-Location }
+          (Get-FileHash $out -Algorithm SHA256).Hash | Set-Content (Join-Path $PWD 'preview/SHA256.txt')
+      - name: Upload Windows Preview ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: EHSS-R2-Windows-x64
+          path: |
+            preview/EHSS-R2-Windows-x64.zip
+            preview/SHA256.txt
+          if-no-files-found: error
+          retention-days: 14
