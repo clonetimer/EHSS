@@ -81,6 +81,7 @@ def main() -> int:
         })
         assert result["run"]["parameter_profile_id"] == saved_profile["profile_id"]
         assert result["run"]["parameter_profile_name"] == saved_profile["name"]
+        run = result["run"]
         research = request("/api/experiments", {
             "name": "E2E valve fault comparison",
             "objective": "Verify component-level fault response against baseline.",
