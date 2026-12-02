@@ -25,6 +25,8 @@ import html
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from parameters import GROUPS, GROUP_FOR_ID, PARAMETERS
+
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).resolve().parent / "static"
@@ -427,6 +429,62 @@ def live_library_path(build_dir: Path) -> Path:
     raise FileNotFoundError("找不到 EHSS C ABI 动态库（ehss.dll / libehss.so），请重新构建 EHSS_BUILD_SHARED=ON")
 
 
+def read_default_parameters(build_dir: Path, profile: str) -> dict[int, float]:
+    """通过 C ABI 读取指定档案的 55 个部件物理参数默认值。"""
+    library = ctypes.CDLL(str(live_library_path(build_dir).resolve()))
+    library.ehss_last_error.restype = ctypes.c_char_p
+    library.ehss_tl_session_create.restype = ctypes.c_void_p
+    library.ehss_tl_session_set_model_profile.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    library.ehss_tl_session_get_parameter.argtypes = [
+        ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_double)
+    ]
+    library.ehss_tl_session_destroy.argtypes = [ctypes.c_void_p]
+    handle = library.ehss_tl_session_create()
+    if not handle:
+        raise RuntimeError((library.ehss_last_error() or b"session create failed").decode("utf-8", "replace"))
+    values: dict[int, float] = {}
+    try:
+        library.ehss_tl_session_set_model_profile(handle, 0 if profile == "simscape" else 1)
+        for parameter_id in range(55):
+            out = ctypes.c_double()
+            code = library.ehss_tl_session_get_parameter(handle, parameter_id, ctypes.byref(out))
+            if code != 0:
+                raise RuntimeError(f"读取参数 {parameter_id} 失败（C ABI 返回 {code}）")
+            values[parameter_id] = out.value
+    finally:
+        library.ehss_tl_session_destroy(handle)
+    return values
+
+
+def model_parameters_payload(build_dir: Path, profile: str) -> dict:
+    defaults = read_default_parameters(build_dir, profile)
+    return {
+        "profile": profile,
+        "profile_name": "Simscape 对齐档" if profile == "simscape" else "诊断扩展档",
+        "groups": [
+            {
+                "id": group_id,
+                "label": label,
+                "description": description,
+                "parameters": [
+                    {
+                        "id": parameter_id,
+                        "name": name,
+                        "unit": unit,
+                        "minimum": minimum,
+                        "maximum": maximum,
+                        "step": step,
+                        "default": defaults[parameter_id],
+                    }
+                    for parameter_id, name, unit, minimum, maximum, step in PARAMETERS
+                    if GROUP_FOR_ID[parameter_id] == group_id
+                ],
+            }
+            for group_id, label, description in GROUPS
+        ],
+    }
+
+
 class NativeLiveSession:
     """Thin stdlib-only ctypes adapter to the existing C++ ThermalLiquidSession."""
     def __init__(self, library: Path, profile: str, payload: dict):
@@ -717,6 +775,16 @@ class Handler(BaseHTTPRequestHandler):
                 "fault_injection": True,
                 "note": "首版支持单故障预设实验；组合故障和传感器故障配置尚未开放。",
             })
+            return
+        if path == "/api/model/parameters":
+            profile = parse_qs(parsed.query).get("profile", ["simscape"])[0]
+            if profile not in ("simscape", "diagnosis"):
+                self.send_json({"error": "不支持的模型档案"}, 400)
+                return
+            try:
+                self.send_json(model_parameters_payload(self.build_dir, profile))
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.send_json({"error": str(exc)}, 500)
             return
         if path == "/api/runs":
             RUNS.mkdir(parents=True, exist_ok=True)
@@ -1039,6 +1107,19 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
             raw_fault_end = payload.get("fault_end", -1.0)
             fault_end = -1.0 if raw_fault_end in (None, "", -1, "-1") else finite_number(raw_fault_end, "故障结束时间", 0.0, stop)
             fault_severity = finite_number(payload.get("fault_severity", 0.5), "故障严重度", 0.0, 1.0)
+            physical_parameters = payload.get("physical_parameters", {})
+            if not isinstance(physical_parameters, dict):
+                raise ValueError("物理参数必须是一个对象")
+            parameter_overrides: list[tuple[int, float]] = []
+            for raw_id, raw_value in physical_parameters.items():
+                try:
+                    parameter_id = int(raw_id)
+                except (TypeError, ValueError):
+                    raise ValueError(f"物理参数 ID 无效：{raw_id}") from None
+                if not 0 <= parameter_id <= 54:
+                    raise ValueError(f"物理参数 ID 必须在 0 到 54 之间：{parameter_id}")
+                value = finite_number(raw_value, f"物理参数 {parameter_id}", -1e12, 1e12)
+                parameter_overrides.append((parameter_id, value))
             if fault_type != "none":
                 if fault_type in PUMP_FAULTS and profile != "diagnosis":
                     raise ValueError("泵站故障需要选择诊断扩展档")
@@ -1077,6 +1158,8 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
                 "--fault-start", str(fault_start), "--fault-end", str(fault_end),
                 "--fault-severity", str(fault_severity),
             ])
+        for parameter_id, value in parameter_overrides:
+            command.extend(["--param", str(parameter_id), repr(value)])
         try:
             with NATIVE_LOCK:
                 completed = subprocess.run(
@@ -1107,6 +1190,7 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
                 "fault_start": fault_start if fault_type != "none" else None,
                 "fault_end": fault_end if fault_type != "none" else None,
                 "fault_severity": fault_severity if fault_type != "none" else None,
+                "physical_parameters": {str(pid): value for pid, value in parameter_overrides},
                 "created_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(started)),
                 "elapsed_seconds": round(time.time() - started, 3),
                 "status": "completed",

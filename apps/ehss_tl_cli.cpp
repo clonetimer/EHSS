@@ -46,6 +46,7 @@ int main(int argc, char** argv) {
         unsigned long long command_seed = 12345ull;
         std::string fault_type = "none", fault_profile = "step";
         double fault_start = 0.40, fault_end = -1.0, fault_severity = 0.5;
+        std::vector<std::pair<int, double>> parameter_overrides;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--stop" && i + 1 < argc) stop_time = std::stod(argv[++i]);
@@ -67,8 +68,16 @@ int main(int argc, char** argv) {
             else if (arg == "--fault-start" && i + 1 < argc) fault_start = std::stod(argv[++i]);
             else if (arg == "--fault-end" && i + 1 < argc) fault_end = std::stod(argv[++i]);
             else if (arg == "--fault-severity" && i + 1 < argc) fault_severity = std::stod(argv[++i]);
+            else if (arg == "--param" && i + 2 < argc) {
+                const int parameter_id = std::stoi(argv[++i]);
+                const double value = std::stod(argv[++i]);
+                if (parameter_id < 0 || parameter_id > 54) throw std::invalid_argument("physical parameter id must be 0..54");
+                if (!std::isfinite(value)) throw std::invalid_argument("physical parameter value must be finite");
+                parameter_overrides.emplace_back(parameter_id, value);
+            }
             else if (arg == "--help") {
-                std::cout << "ehss_tl_cli [--stop seconds] [--output-dt seconds] [--step seconds] [--output directory] [--profile simscape|diagnosis]\n";
+                std::cout << "ehss_tl_cli [--stop seconds] [--output-dt seconds] [--step seconds] [--output directory] [--profile simscape|diagnosis]\n"
+                             "             [--param <id> <value>] ...  (id 0..54 = physical component parameters)\n";
                 return 0;
             } else throw std::invalid_argument("unknown argument: " + arg);
         }
@@ -99,6 +108,11 @@ int main(int argc, char** argv) {
         parameters.command_rate_m_s = command_rate;
         parameters.command_phase_rad = command_phase;
         parameters.command_seed = static_cast<std::uint64_t>(command_seed);
+
+        // 部件物理参数覆盖：必须在命令参数之后应用，避免被命令剖面默认值回写
+        for (const auto& [parameter_id, value] : parameter_overrides) {
+            ehss::tl::tl_set_parameter_value(parameters, parameter_id, value);
+        }
 
         std::vector<ehss::tl::FaultEvent> faults;
         if (fault_type != "none") {
