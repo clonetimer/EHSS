@@ -19,9 +19,9 @@ PORT = int(os.environ.get("EHSS_WORKBENCH_TEST_PORT", "18765"))
 BASE = f"http://127.0.0.1:{PORT}"
 
 
-def request(path: str, payload: dict | None = None) -> dict:
+def request(path: str, payload: dict | None = None, method: str | None = None) -> dict:
     data = None if payload is None else json.dumps(payload).encode("utf-8")
-    req = Request(BASE + path, data=data, headers={"Content-Type": "application/json"})
+    req = Request(BASE + path, data=data, headers={"Content-Type": "application/json"}, method=method)
     with urlopen(req, timeout=90) as response:
         return json.loads(response.read().decode("utf-8"))
 
@@ -39,7 +39,28 @@ def main() -> int:
                 output = server.stdout.read() if server.stdout else ""
                 raise RuntimeError(f"workbench server exited early:\n{output}")
             try:
-                capabilities = request("/api/capabilities")
+                saved_profile = request("/api/parameter-profiles", {
+            "name": "E2E valve baseline", "model_profile": "simscape",
+            "physical_parameters": {"0": 2.5e-8, "45": 12.5},
+        }, method="POST")
+        assert saved_profile["schema_version"] == "ehss-parameter-profile/1.0"
+        assert saved_profile["parameter_count"] == 2
+        loaded_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"])
+        assert loaded_profile["physical_parameters"] == {"0": 2.5e-8, "45": 12.5}
+        listed_profiles = request("/api/parameter-profiles")
+        assert any(item["profile_id"] == saved_profile["profile_id"] for item in listed_profiles["profiles"])
+        try:
+            request("/api/parameter-profiles", {
+                "name": "Invalid range", "model_profile": "simscape",
+                "physical_parameters": {"0": 1.0},
+            }, method="POST")
+            raise AssertionError("out-of-range physical parameter profile must be rejected")
+        except HTTPError as error:
+            assert error.code == 400
+        deleted_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"], method="DELETE")
+        assert deleted_profile["deleted"] == saved_profile["profile_id"]
+
+        capabilities = request("/api/capabilities")
                 break
             except (URLError, TimeoutError):
                 time.sleep(0.25)
@@ -247,6 +268,11 @@ def main() -> int:
         assert 'id="componentHistory"' in ui
         assert 'id="componentDatasets"' in ui
         assert 'id="modelParameterSearch"' in ui
+        assert 'id="savedParameterProfiles"' in ui
+        assert 'id="saveParameterProfile"' in ui
+        assert 'id="loadParameterProfile"' in ui
+        assert 'id="deleteParameterProfile"' in ui
+        assert 'api("/api/parameter-profiles"' in ui
         assert 'param-meta' in ui and '建议范围' in ui and '默认值' in ui
         assert 'param-reset' in ui and '恢复默认' in ui
         assert 'api("/api/components/"+encodeURIComponent(componentId)+"/datasets")' in ui
