@@ -287,6 +287,7 @@ def main() -> int:
             assert "EHSS 电液伺服系统仿真实验报告" in report
             assert "主要物理量统计" in report
             assert "不代表真实设备标定" in report
+            assert "配置 SHA-256" in report and "原始 CSV SHA-256" in report
 
         try:
             request("/api/datasets", {"mode": "classification", "stop_time": 0.05, "output_dt": 0.01})
