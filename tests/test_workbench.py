@@ -39,7 +39,13 @@ def main() -> int:
                 output = server.stdout.read() if server.stdout else ""
                 raise RuntimeError(f"workbench server exited early:\n{output}")
             try:
-                capabilities = request("/api/capabilities")
+                device_registry = request("/api/device-registry")
+        assert device_registry["schema_version"] == "ehss-workbench-device-registry/1.0"
+        assert len(device_registry["components"]) == 8
+        assert len(device_registry["subsystems"]) == 5
+        assert all(component["id"] and component["telemetry"] is not None for component in device_registry["components"])
+
+        capabilities = request("/api/capabilities")
                 break
             except (URLError, TimeoutError):
                 time.sleep(0.25)
@@ -204,6 +210,12 @@ def main() -> int:
         assert '.live-embed .live-workspace{height:auto' in ui
         assert '.config-tab-content{flex:1 1 auto;min-height:0;overflow:auto' in ui
         assert 'id="hydraulicSchematic"' in ui
+        assert 'id="componentTelemetry"' in ui
+        assert 'id="componentParameters"' in ui
+        assert 'window.openModelParameterGroup=async function(groupId)' in ui
+        assert 'updateComponentTelemetry(snapshot)' in ui
+        assert 'loadDeviceRegistry();' in ui
+        assert 'api("/api/device-registry")' in ui
         assert 'id="pistonGroup"' in ui
         assert 'id="valveSpool"' in ui
         assert 'id="simulationConfig"' in ui
