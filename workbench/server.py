@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).resolve().parent / "static"
 RUNS = ROOT / "results" / "workbench"
 DATASETS = RUNS / "datasets"
+PARAMETER_PROFILES = RUNS / "parameter_profiles"
 NATIVE_LOCK = threading.Lock()
 DATASET_LOCK = threading.Lock()
 DATASET_RUNNING = False
@@ -913,6 +914,30 @@ class Handler(BaseHTTPRequestHandler):
                 "note": "首版支持单故障预设实验；组合故障和传感器故障配置尚未开放。",
             })
             return
+        if path == "/api/parameter-profiles":
+            PARAMETER_PROFILES.mkdir(parents=True, exist_ok=True)
+            profiles = []
+            for profile_path in sorted(PARAMETER_PROFILES.glob("*.json"), key=lambda item: item.stat().st_mtime, reverse=True):
+                try:
+                    item = json.loads(profile_path.read_text(encoding="utf-8"))
+                    profiles.append({key: item.get(key) for key in ("profile_id", "name", "model_profile", "created_at", "updated_at", "parameter_count")})
+                except (OSError, json.JSONDecodeError):
+                    continue
+            self.send_json({"profiles": profiles[:100]})
+            return
+        if path.startswith("/api/parameter-profiles/"):
+            profile_id = path.rsplit("/", 1)[-1]
+            if not profile_id.isalnum():
+                self.send_json({"error": "无效的参数配置档案 ID"}, 400)
+                return
+            try:
+                item = json.loads((PARAMETER_PROFILES / (profile_id + ".json")).read_text(encoding="utf-8"))
+                self.send_json(item)
+            except FileNotFoundError:
+                self.send_json({"error": "参数配置档案不存在"}, 404)
+            except (OSError, json.JSONDecodeError) as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
         if path == "/api/model/parameters":
             profile = parse_qs(parsed.query).get("profile", ["simscape"])[0]
             if profile not in ("simscape", "diagnosis"):
@@ -1055,6 +1080,49 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
     def do_POST(self) -> None:
         global RUNNING, LIVE_STATE
         request_path = urlparse(self.path).path
+        if request_path == "/api/parameter-profiles":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 16_384:
+                    raise ValueError("请求体大小无效")
+                payload = json.loads(self.rfile.read(length))
+                name = str(payload.get("name", "")).strip()
+                if not name or len(name) > 64 or any(ord(char) < 32 for char in name):
+                    raise ValueError("配置档案名称必须为 1–64 个可见字符")
+                model_profile = payload.get("model_profile", "simscape")
+                if model_profile not in ("simscape", "diagnosis"):
+                    raise ValueError("不支持的模型档案")
+                overrides = payload.get("physical_parameters", {})
+                if not isinstance(overrides, dict) or len(overrides) > 55:
+                    raise ValueError("物理参数覆盖必须是最多 55 项的对象")
+                parameter_meta = {row[0]: row for row in PARAMETERS}
+                normalized = {}
+                for raw_id, raw_value in overrides.items():
+                    try:
+                        parameter_id = int(raw_id)
+                    except (TypeError, ValueError):
+                        raise ValueError("物理参数 ID 无效") from None
+                    if parameter_id not in parameter_meta:
+                        raise ValueError("物理参数 ID 必须在 0 到 54 之间")
+                    _, parameter_name, _, minimum, maximum, _ = parameter_meta[parameter_id]
+                    value = finite_number(raw_value, parameter_name, minimum if minimum is not None else -1e12,
+                                           maximum if maximum is not None else 1e12)
+                    normalized[str(parameter_id)] = value
+                PARAMETER_PROFILES.mkdir(parents=True, exist_ok=True)
+                profile_id = uuid.uuid4().hex[:16]
+                now = time.strftime("%Y-%m-%d %H:%M:%S")
+                item = {
+                    "schema_version": "ehss-parameter-profile/1.0",
+                    "profile_id": profile_id, "name": name, "model_profile": model_profile,
+                    "physical_parameters": normalized, "parameter_count": len(normalized),
+                    "created_at": now, "updated_at": now,
+                    "source": "EHSS Workbench R2 parameter editor",
+                }
+                write_json_atomic(PARAMETER_PROFILES / (profile_id + ".json"), item)
+                self.send_json(item, 201)
+            except (ValueError, TypeError, json.JSONDecodeError, OSError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+            return
         if request_path == "/api/live/start":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
