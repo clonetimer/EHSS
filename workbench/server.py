@@ -13,6 +13,7 @@ import ctypes
 import json
 import math
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -162,6 +163,19 @@ def dataset_cli_path(build_dir: Path) -> Path:
         if candidate.is_file():
             return candidate
     raise FileNotFoundError(f"找不到 {name}：请先构建 EHSS")
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def canonical_json_sha256(payload: object) -> str:
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def write_json_atomic(path: Path, payload: dict) -> None:
@@ -1394,6 +1408,47 @@ class Handler(BaseHTTPRequestHandler):
                     continue
             self.send_json({"runs": items[:50]})
             return
+        if path.startswith("/api/runs/") and path.endswith("/reproducibility"):
+            parts = path.strip("/").split("/")
+            if len(parts) != 4 or not parts[2].isalnum():
+                self.send_json({"error": "无效的运行 ID"}, 400)
+                return
+            run_dir = RUNS / parts[2]
+            try:
+                meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+                manifest_path = run_dir / "reproducibility.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                checks = []
+                for name, record in manifest.get("artifacts", {}).items():
+                    artifact_path = run_dir / name
+                    exists = artifact_path.is_file()
+                    actual_hash = sha256_file(artifact_path) if exists else None
+                    checks.append({
+                        "artifact": name, "exists": exists,
+                        "expected_sha256": record.get("sha256"),
+                        "actual_sha256": actual_hash,
+                        "matches": exists and actual_hash == record.get("sha256"),
+                    })
+                config_hash_matches = canonical_json_sha256(manifest.get("configuration", {})) == manifest.get("configuration_sha256")
+                manifest_hash = sha256_file(manifest_path)
+                recorded_manifest_hash = meta.get("reproducibility_manifest_sha256")
+                self.send_json({
+                    "run_id": parts[2], "manifest": manifest,
+                    "manifest_sha256": manifest_hash,
+                    "recorded_manifest_sha256": recorded_manifest_hash,
+                    "manifest_matches_run_record": recorded_manifest_hash == manifest_hash,
+                    "configuration_hash_matches": config_hash_matches,
+                    "artifacts": checks,
+                    "integrity_ok": (
+                        recorded_manifest_hash == manifest_hash and config_hash_matches
+                        and all(item["matches"] for item in checks)
+                    ),
+                })
+            except FileNotFoundError:
+                self.send_json({"error": "运行复现清单或结果文件不存在"}, 404)
+            except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
         if path.startswith("/api/runs/") and path.endswith("/report"):
             parts = path.strip("/").split("/")
             if len(parts) != 4 or not parts[2].isalnum():
@@ -1936,8 +1991,69 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
                 "rejected_steps": result["summary"].get("rejected_steps"),
                 "finite": result["summary"].get("finite"),
             }
+            csv_path = run_dir / "thermal_liquid_network.csv"
+            summary_path = run_dir / "thermal_liquid_network_summary.json"
+            profile_snapshot = None
+            if parameter_profile_id is not None:
+                profile_path = PARAMETER_PROFILES / (parameter_profile_id + ".json")
+                profile_snapshot = {
+                    "profile_id": parameter_profile_id,
+                    "profile_name": parameter_profile_name,
+                    "sha256": sha256_file(profile_path),
+                }
+            reproducibility_config = {
+                "model_profile": profile,
+                "stop_time_s": stop,
+                "output_dt_s": output_dt,
+                "excitation": {
+                    "profile": command_profile, "start_s": command_start,
+                    "before": command_before, "after": command_after,
+                    "amplitude": command_amplitude, "frequency_hz": command_frequency,
+                    "rate": command_rate, "phase_rad": command_phase, "seed": command_seed,
+                },
+                "fault": {
+                    "type": fault_type,
+                    "profile": fault_profile if fault_type != "none" else None,
+                    "start_s": fault_start if fault_type != "none" else None,
+                    "end_s": fault_end if fault_type != "none" else None,
+                    "severity": fault_severity if fault_type != "none" else None,
+                },
+                "physical_parameters": {str(pid): value for pid, value in sorted(parameter_overrides)},
+                "parameter_profile": profile_snapshot,
+            }
+            reproducibility_manifest = {
+                "schema_version": "ehss-run-reproducibility/1.0",
+                "run_id": run_id,
+                "created_at": meta["created_at"],
+                "configuration": reproducibility_config,
+                "configuration_sha256": canonical_json_sha256(reproducibility_config),
+                "engine": {
+                    "executable": executable.name,
+                    "sha256": sha256_file(executable),
+                    "build_directory_name": executable.parent.name,
+                    "source_revision": os.environ.get("EHSS_SOURCE_REVISION") or os.environ.get("GITHUB_SHA"),
+                },
+                "runtime": {
+                    "python_version": sys.version.split()[0],
+                    "platform": platform.platform(),
+                    "system": sys.platform,
+                },
+                "artifacts": {
+                    "thermal_liquid_network.csv": {
+                        "sha256": sha256_file(csv_path), "size_bytes": csv_path.stat().st_size,
+                    },
+                    "thermal_liquid_network_summary.json": {
+                        "sha256": sha256_file(summary_path), "size_bytes": summary_path.stat().st_size,
+                    },
+                },
+                "integrity_policy": "SHA-256 records identify saved inputs and outputs; they do not by themselves prove numerical determinism across platforms or compiler/runtime versions.",
+            }
+            manifest_path = run_dir / "reproducibility.json"
+            manifest_path.write_text(json.dumps(reproducibility_manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+            meta["reproducibility_manifest_sha256"] = sha256_file(manifest_path)
+            meta["configuration_sha256"] = reproducibility_manifest["configuration_sha256"]
             (run_dir / "run.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-            self.send_json({"run": meta, **result})
+            self.send_json({"run": meta, "reproducibility": reproducibility_manifest, **result})
         except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
             shutil.rmtree(run_dir, ignore_errors=True)
             self.send_json({"error": str(exc)}, 500)
