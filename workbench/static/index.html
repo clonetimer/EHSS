@@ -273,6 +273,11 @@ details.config-fold .field{margin:5px 0}
 .param-group>h3{margin:0 0 4px;font-size:13px;color:#cfe3f2}
 .param-group>.group-desc{font-size:10px;color:#8298ac;margin-bottom:9px}
 .param-group .param-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+.param-meta{display:flex;gap:8px;flex-wrap:wrap;color:#8198aa;font-size:10px;margin:2px 0 5px}
+.param-field__head{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.param-reset{border:1px solid #3a566e;background:#203448;color:#a9c5d6;border-radius:4px;padding:2px 7px;min-height:24px;font-size:10px}
+.param-field.changed{border-color:#b98c43;background:#2a291f}
+.param-field.changed .param-meta{color:#e2bd78}
 .param-field{min-width:0}
 .param-field label{display:block;font-size:10px;color:#9eb4c8;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .param-field input{width:100%;box-sizing:border-box;padding:5px 7px;font-size:11px}
@@ -552,7 +557,7 @@ details.config-fold .field{margin:5px 0}
 <div class="model-toolbar">
 <label for="modelGroupSelect">选择部件</label>
 <select id="modelGroupSelect"></select>
-<span class="param-count" id="modelGroupCount"></span>
+<input id="modelParameterSearch" type="search" placeholder="搜索参数名称 / ID" aria-label="搜索物理参数" style="max-width:220px"><span class="param-count" id="modelGroupCount"></span>
 </div>
 <div class="param-groups" id="paramGroups"></div>
 </div>
@@ -883,26 +888,34 @@ $("refresh").onclick=refreshHistory;
  }
  function paramField(param){
   const field=document.createElement("div");field.className="param-field";
+  const head=document.createElement("div");head.className="param-field__head";
   const label=document.createElement("label");label.textContent=param.name+" ";
-  const unit=document.createElement("span");unit.className="unit";unit.textContent=param.unit;
-  label.appendChild(unit);
+  const unit=document.createElement("span");unit.className="unit";unit.textContent=param.unit;label.appendChild(unit);
+  const reset=document.createElement("button");reset.type="button";reset.className="param-reset";reset.textContent="恢复默认";
   const input=document.createElement("input");input.type="number";input.step=param.step??"any";
   if(param.minimum!==null)input.min=param.minimum;
   if(param.maximum!==null)input.max=param.maximum;
-  input.value=fmtParam(param.default);
-  input.dataset.paramId=param.id;
-  if(physicalParameters[param.id]!==undefined&&physicalParameters[param.id]!==param.default){
-   input.value=fmtParam(physicalParameters[param.id]);field.classList.add("changed");
-  }
+  input.value=fmtParam(physicalParameters[param.id]??param.default);input.dataset.paramId=param.id;
+  const meta=document.createElement("div");meta.className="param-meta";
+  const defaultText=document.createElement("span");defaultText.textContent="默认值 "+fmtParam(param.default);
+  const rangeText=document.createElement("span");rangeText.textContent="建议范围 "+(param.minimum===null?"未限定":fmtParam(param.minimum))+" ～ "+(param.maximum===null?"未限定":fmtParam(param.maximum));
+  meta.append(defaultText,rangeText);
+  const updateChanged=()=>{
+   const changed=physicalParameters[param.id]!==undefined&&physicalParameters[param.id]!==param.default;
+   field.classList.toggle("changed",changed);reset.disabled=!changed;
+  };
   input.addEventListener("input",()=>{
    const value=Number(input.value);
-   if(input.value===""||!Number.isFinite(value)){delete physicalParameters[param.id];field.classList.remove("changed");return}
-   if(Math.abs(value-param.default)<1e-15){delete physicalParameters[param.id];field.classList.remove("changed")}
-   else{physicalParameters[param.id]=value;field.classList.add("changed")}
-   refreshParamSummary();
+   if(input.value===""||!Number.isFinite(value)){delete physicalParameters[param.id];updateChanged();refreshParamSummary();return}
+   if((param.minimum!==null&&value<param.minimum)||(param.maximum!==null&&value>param.maximum)){
+    input.setCustomValidity("参数超出建议范围");input.reportValidity();return;
+   }
+   input.setCustomValidity("");
+   if(Math.abs(value-param.default)<1e-15)delete physicalParameters[param.id];else physicalParameters[param.id]=value;
+   updateChanged();refreshParamSummary();
   });
-  field.append(label,input);
-  return field;
+  reset.onclick=()=>{delete physicalParameters[param.id];input.value=fmtParam(param.default);input.setCustomValidity("");updateChanged();refreshParamSummary()};
+  head.append(label,reset);field.append(head,meta,input);updateChanged();return field;
  }
  function changedCount(group){
   return group.parameters.filter(p=>physicalParameters[p.id]!==undefined&&physicalParameters[p.id]!==p.default).length;
@@ -947,7 +960,9 @@ $("refresh").onclick=refreshHistory;
   const section=document.createElement("section");section.className="param-group";
   const desc=document.createElement("div");desc.className="group-desc";desc.textContent=group.description;
   const grid=document.createElement("div");grid.className="param-grid";
-  group.parameters.forEach(param=>grid.appendChild(paramField(param)));
+  const query=($("modelParameterSearch")?.value||"").trim().toLowerCase();
+  group.parameters.filter(param=>!query||param.name.toLowerCase().includes(query)||String(param.id).includes(query)).forEach(param=>grid.appendChild(paramField(param)));
+  if(!grid.children.length){const empty=document.createElement("div");empty.className="empty";empty.textContent="当前部件没有匹配的物理参数。";grid.appendChild(empty)}
   section.append(desc,grid);
   paramGroups.appendChild(section);
   refreshParamSummary();
@@ -983,6 +998,7 @@ $("refresh").onclick=refreshHistory;
   if(!modelOpened)return;
   modelModal.classList.remove("open");document.body.style.overflow="";modelOpened=false;
  }
+ $("modelParameterSearch").addEventListener("input",()=>{if(modelData)renderActiveGroup()});
  $("modelModalClose").onclick=closeModelModal;
  $("modelModalDone").onclick=closeModelModal;
  modelModal.addEventListener("click",event=>{if(event.target===modelModal)closeModelModal()});
