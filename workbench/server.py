@@ -1457,6 +1457,7 @@ class Handler(BaseHTTPRequestHandler):
             run_dir = RUNS / parts[2]
             try:
                 meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+                manifest = json.loads((run_dir / "reproducibility.json").read_text(encoding="utf-8"))
                 result = load_run(run_dir)
                 summary = result["summary"]
                 rows = []
@@ -1476,6 +1477,10 @@ class Handler(BaseHTTPRequestHandler):
                     ("输出间隔 (s)", meta.get("output_dt")), ("激励类型", meta.get("command_profile")),
                     ("故障类型", meta.get("fault_name")), ("故障演化", meta.get("fault_profile")),
                     ("故障严重度", meta.get("fault_severity")), ("故障起止 (s)", f"{meta.get('fault_start')} / {meta.get('fault_end')}"),
+                    ("配置 SHA-256", meta.get("configuration_sha256")),
+                    ("复现清单 SHA-256", meta.get("reproducibility_manifest_sha256")),
+                    ("仿真 CLI SHA-256", manifest.get("engine", {}).get("sha256")),
+                    ("原始 CSV SHA-256", manifest.get("artifacts", {}).get("thermal_liquid_network.csv", {}).get("sha256")),
                 ]
                 config_rows = "".join(
                     "<tr><th>" + html.escape(str(key)) + "</th><td>" +
