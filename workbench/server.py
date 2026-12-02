@@ -1004,6 +1004,40 @@ class Handler(BaseHTTPRequestHandler):
                 all_times = [run_metadata[item["run_id"]]["time"] for item in all_run_items]
                 if not all_times:
                     raise ValueError("实验中没有可分析的 Run")
+                # Do not silently compare values sampled on incompatible time grids.
+                reference_times = all_times[0]
+                if len(reference_times) < 2:
+                    raise ValueError("基准 Run 时间轴不足两个采样点")
+                reference_steps = sorted(right - left for left, right in zip(reference_times, reference_times[1:]))
+                reference_dt = reference_steps[len(reference_steps) // 2]
+                if not math.isfinite(reference_dt) or reference_dt <= 0:
+                    raise ValueError("基准 Run 采样间隔无效")
+                time_axis_checks = []
+                for run_item in all_run_items:
+                    run_id = run_item["run_id"]
+                    times = run_metadata[run_id]["time"]
+                    if len(times) < 2:
+                        raise ValueError(f"Run {run_id} 时间轴不足两个采样点")
+                    steps = [right - left for left, right in zip(times, times[1:])]
+                    cadence = sorted(steps)[len(steps) // 2]
+                    tolerance = max(1e-9, abs(reference_dt) * 1e-5)
+                    uniform = all(abs(step - cadence) <= max(1e-9, abs(cadence) * 1e-5) for step in steps)
+                    same_cadence = abs(cadence - reference_dt) <= tolerance
+                    phase_cycles = (times[0] - reference_times[0]) / reference_dt
+                    aligned = abs(phase_cycles - round(phase_cycles)) * reference_dt <= tolerance
+                    check = {
+                        "run_id": run_id, "cadence_s": cadence,
+                        "uniform": uniform, "same_cadence_as_reference": same_cadence,
+                        "aligned_to_reference_grid": aligned,
+                        "compatible": uniform and same_cadence and aligned,
+                    }
+                    time_axis_checks.append(check)
+                    if not check["compatible"]:
+                        raise ValueError(
+                            f"Run {run_id} 的采样时间轴与基准 Run 不兼容 "
+                            f"(uniform={uniform}, same_cadence={same_cadence}, aligned={aligned})；"
+                            "请统一输出采样间隔和起始时间后再进行组间统计，当前不会自动插值或重采样"
+                        )
                 overlap_start = max(times[0] for times in all_times if times)
                 overlap_end = min(times[-1] for times in all_times if times)
                 analysis_start = overlap_start if requested_start is None else requested_start
@@ -1183,6 +1217,11 @@ class Handler(BaseHTTPRequestHandler):
                     "effects_vs_baseline": effects,
                     "analysis_window": analysis_window,
                     "steady_window": steady_window,
+                    "time_axis_compatibility": {
+                        "compatible": True, "reference_cadence_s": reference_dt,
+                        "runs": time_axis_checks,
+                        "policy": "No automatic interpolation or resampling; all Run grids must be uniform, cadence-matched and phase-aligned.",
+                    },
                     "comparison_basis": "Metrics are calculated from every row in the original thermal_liquid_network.csv inside the explicitly requested or default common-overlap analysis window. Display charts remain downsampled. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values.",
                     "steady_window_basis": "Steady-window summaries are calculated only for the explicitly user-selected interval; the application does not infer steady state automatically.",
                     "consistency_basis": "Checks model profile, simulation duration, output interval and excitation settings against the first baseline run. Fault and physical-parameter changes are treated as independent variables.",
