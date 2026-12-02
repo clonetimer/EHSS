@@ -181,6 +181,22 @@ def main() -> int:
         except HTTPError as error:
             assert error.code == 400
             assert "采样时间轴" in error.read().decode("utf-8", "replace")
+        resampled_analysis = request(
+            "/api/experiments/" + research["experiment_id"] + "/analysis?resample_dt=0.005"
+        )
+        resampling = resampled_analysis["time_axis_compatibility"]["resampling"]
+        assert resampled_analysis["time_axis_compatibility"]["compatible"] is True
+        assert resampling["applied"] is True
+        assert resampling["method"] == "piecewise_linear"
+        assert resampling["target_dt_s"] == 0.005
+        assert resampling["target_sample_count"] >= 2
+        assert resampling["interpolation_error"]
+        try:
+            request("/api/experiments/" + research["experiment_id"] + "/analysis?resample_dt=0.002")
+            raise AssertionError("resampling must reject upsampling")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "不得小于最粗源采样间隔" in error.read().decode("utf-8", "replace")
 
         deleted_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"], method="DELETE")
         assert deleted_profile["deleted"] == saved_profile["profile_id"]
