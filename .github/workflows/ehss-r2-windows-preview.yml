@@ -43,8 +43,15 @@ jobs:
           foreach ($name in @('ehss_tl_cli.exe','ehss_dataset_cli.exe','ehss.dll')) {
             if (-not (Test-Path (Join-Path $stage "build/bin/$name"))) { throw "Installed native file missing: $name" }
           }
-          Copy-Item workbench (Join-Path $stage 'workbench') -Recurse
-          Copy-Item schemas (Join-Path $stage 'schemas') -Recurse
+          $workbenchDest = Join-Path $stage 'workbench'
+          $schemaDest = Join-Path $stage 'schemas'
+          New-Item -ItemType Directory -Force $workbenchDest | Out-Null
+          New-Item -ItemType Directory -Force $schemaDest | Out-Null
+          Copy-Item (Join-Path $PWD 'workbench/*') $workbenchDest -Recurse -Force
+          Copy-Item (Join-Path $PWD 'schemas/*') $schemaDest -Recurse -Force
+          if (-not (Test-Path (Join-Path $workbenchDest 'parameters.py'))) { throw 'Package assembly missed workbench/parameters.py' }
+          if (-not (Test-Path (Join-Path $workbenchDest 'server.py'))) { throw 'Package assembly missed workbench/server.py' }
+          if (-not (Test-Path (Join-Path $workbenchDest 'static/index.html'))) { throw 'Package assembly missed workbench/static/index.html' }
           New-Item -ItemType Directory -Force (Join-Path $stage 'tests') | Out-Null
           Copy-Item tests/test_workbench.py (Join-Path $stage 'tests/test_workbench.py')
           Copy-Item packaging/windows-preview/* $stage -Recurse
