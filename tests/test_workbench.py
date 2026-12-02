@@ -133,7 +133,7 @@ def main() -> int:
         position_effect = next(item for item in analysis["effects_vs_baseline"] if item["group_id"] == "fault" and item["channel"] == "position")
         assert position_effect["absolute_delta"] == position_effect["candidate_mean"] - position_effect["baseline_mean"]
         assert position_effect["percent_change_status"] in ("available", "baseline_near_zero")
-        assert "Group summaries weight each Run equally" in analysis["limitations"][1]
+        assert any("Group summaries weight each Run equally" in item for item in analysis["limitations"])
         assert "downsampled" in analysis["limitations"][0]
         listed_experiments = request("/api/experiments")
         assert any(item["experiment_id"] == research["experiment_id"] for item in listed_experiments["experiments"])
