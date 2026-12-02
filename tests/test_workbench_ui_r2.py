@@ -39,6 +39,7 @@ def main() -> int:
     assert 'updateComponentTelemetry(snapshot)' in html
     assert "Run 均值标准差" in html and "标准误" in html and "变异系数" in html
     assert "分组指标与重复运行离散性" in html and "groupRows" in html
+    assert "time_axis_compatibility" in html and "采样时间轴" in html
     server = (ROOT / "workbench" / "server.py").read_text(encoding="utf-8")
     assert 'PARAMETER_PROFILES = RUNS / "parameter_profiles"' in server
     assert 'if path == "/api/parameter-profiles":' in server
