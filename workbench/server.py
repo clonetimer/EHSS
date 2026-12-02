@@ -1093,6 +1093,22 @@ class Handler(BaseHTTPRequestHandler):
                             "max": max(item["max"] for item in records),
                         }
                     group_summaries.append({"id": group["id"], "label": group["label"], "run_count": len(group["runs"]), "channels": channels})
+                steady_group_summaries = []
+                if steady_window:
+                    for group in groups:
+                        keys = set.intersection(*(set(run_item["steady_metrics"]) for run_item in group["runs"])) if group["runs"] else set()
+                        channels = {}
+                        for key in sorted(keys):
+                            records = [run_item["steady_metrics"][key] for run_item in group["runs"]]
+                            channels[key] = {
+                                "label": records[0]["label"], "unit": records[0]["unit"],
+                                "run_count": len(records),
+                                "mean_of_run_means": sum(item["mean"] for item in records) / len(records),
+                                "mean_of_run_rms": sum(item["rms"] for item in records) / len(records),
+                                "min": min(item["min"] for item in records),
+                                "max": max(item["max"] for item in records),
+                            }
+                        steady_group_summaries.append({"id": group["id"], "label": group["label"], "run_count": len(group["runs"]), "channels": channels})
                 baseline_summary = next((item for item in group_summaries if item["id"] == "baseline"), None)
                 effects = []
                 if baseline_summary:
@@ -1118,12 +1134,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({
                     "experiment_id": experiment["experiment_id"], "name": experiment["name"],
                     "objective": experiment.get("objective"), "groups": groups,
-                    "group_summaries": group_summaries, "consistency": consistency,
+                    "group_summaries": group_summaries,
+                    "steady_group_summaries": steady_group_summaries, "consistency": consistency,
                     "parameter_differences": parameter_differences,
                     "effects_vs_baseline": effects,
                     "analysis_window": analysis_window,
                     "steady_window": steady_window,
                     "comparison_basis": "Metrics are calculated only inside the explicitly requested or default common-overlap analysis window, using saved downsampled workbench series. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values.",
+                    "steady_window_basis": "Steady-window summaries are calculated only for the explicitly user-selected interval; the application does not infer steady state automatically.",
                     "consistency_basis": "Checks model profile, simulation duration, output interval and excitation settings against the first baseline run. Fault and physical-parameter changes are treated as independent variables.",
                     "effect_basis": "Absolute delta = candidate group mean - baseline group mean. Percent change = delta / abs(baseline group mean) * 100; suppressed when baseline magnitude is <= 1e-12 in the channel's native unit.",
                     "limitations": ["Metrics use downsampled display series, not full-rate raw CSV.", "The default analysis window is the common time overlap of all included Runs.", "Steady-window statistics are only calculated when a researcher explicitly supplies both steady_start and steady_end.", "Group summaries weight each Run equally, not each sample equally.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
