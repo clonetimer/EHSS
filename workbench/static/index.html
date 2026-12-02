@@ -893,17 +893,15 @@ $("refresh").onclick=refreshHistory;
   paramGroups.appendChild(section);
   refreshParamSummary();
  }
- window.openModelParameterGroup=function(groupId){
-  if(!modelOpened)openModelModal();
-  const applyGroup=()=>{
-   if(!modelData)return false;
-   const group=modelData.groups.find(item=>item.id===groupId);
-   if(!group)return false;
+ window.openModelParameterGroup=async function(groupId){
+  try{
+   if(!modelOpened)await openModelModal();
+   else if(!modelData)await loadModelParameters(modelProfileSelect.value);
+   const group=modelData?.groups.find(item=>item.id===groupId);
+   if(!group){modelMsg.textContent="未找到该部件的物理参数组："+groupId;return}
    renderActiveGroup(groupId);
    $("modelGroupSelect").value=groupId;
-   return true;
-  };
-  if(!applyGroup())setTimeout(()=>{if(!applyGroup())modelMsg.textContent="未找到该部件的物理参数组："+groupId},80);
+  }catch(error){modelMsg.textContent="打开部件参数失败："+error.message}
  };
  function renderModelParameters(data){
   modelData=data;
@@ -914,12 +912,13 @@ $("refresh").onclick=refreshHistory;
   try{
    const data=await api("/api/model/parameters?profile="+encodeURIComponent(profile));
    renderModelParameters(data);
-  }catch(e){modelMsg.textContent="加载参数失败："+e.message}
+   return data;
+  }catch(e){modelMsg.textContent="加载参数失败："+e.message;throw e}
  }
  function openModelModal(){
   if(!modelOpened){modelModal.classList.add("open");document.body.style.overflow="hidden";modelOpened=true}
   modelProfileSelect.value=$("profile").value;
-  loadModelParameters(modelProfileSelect.value);
+  return loadModelParameters(modelProfileSelect.value);
  }
  function closeModelModal(){
   if(!modelOpened)return;
