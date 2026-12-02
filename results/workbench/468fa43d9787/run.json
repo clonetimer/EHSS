@@ -1,0 +1,32 @@
+{
+  "run_id": "468fa43d9787",
+  "profile": "simscape",
+  "profile_name": "Simscape 对齐档",
+  "stop_time": 1.0,
+  "output_dt": 0.001,
+  "command_profile": "step",
+  "command_start": 0.1,
+  "command_before": 0.0,
+  "command_after": 0.015,
+  "command_amplitude": 0.005,
+  "command_frequency": 1.5,
+  "command_rate": 0.04,
+  "command_phase": 0.0,
+  "command_seed": 12345,
+  "fault_type": "none",
+  "fault_name": "无故障",
+  "fault_profile": null,
+  "fault_start": null,
+  "fault_end": null,
+  "fault_severity": null,
+  "physical_parameters": {
+    "2": 600.0
+  },
+  "created_at": "2026-12-01 22:55:22",
+  "elapsed_seconds": 1.051,
+  "status": "completed",
+  "sample_count": 1001,
+  "accepted_steps": 5438,
+  "rejected_steps": 0,
+  "finite": true
+}

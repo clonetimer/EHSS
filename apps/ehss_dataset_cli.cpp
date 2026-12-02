@@ -44,19 +44,6 @@ int main(int argc, char** argv) {
                 : (identifiability
                     ? ehss::dataset::identifiability_scenarios(stop, output_dt)
                     : ehss::dataset::default_diagnosis_scenarios(stop, output_dt)));
-        if (!scenario_filter.empty()) {
-            scenarios.erase(std::remove_if(scenarios.begin(), scenarios.end(), [&](const auto& s) {
-                return s.scenario_id != scenario_filter;
-            }), scenarios.end());
-            if (scenarios.empty()) throw std::invalid_argument("unknown scenario id: " + scenario_filter);
-        }
-        auto scenarios = classification
-            ? ehss::dataset::classification_scenarios(stop, output_dt)
-            : (designed_identifiability
-                ? ehss::dataset::designed_identifiability_scenarios(stop, output_dt)
-                : (identifiability
-                    ? ehss::dataset::identifiability_scenarios(stop, output_dt)
-                    : ehss::dataset::default_diagnosis_scenarios(stop, output_dt)));
         scenarios = ehss::dataset::expand_tasks(scenarios);  // 注入 EHSS 任务剖面维度
         if (list_only) {
             for (const auto& s : scenarios) std::cout << s.scenario_id << '\n';

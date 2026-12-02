@@ -39,6 +39,9 @@ struct NetworkParameters {
  std::uint64_t command_seed{12345u};                 // 带宽随机任务剖面随机种子
 };
 NetworkParameters simscape_compatible_parameters(); NetworkParameters diagnosis_extended_parameters();
+// C ABI 参数 ID（0..54 部件物理参数，55..63 命令参数）的统一读写入口，供 CLI 与 c_api 共用
+double tl_parameter_value(const NetworkParameters& p, int id);
+void tl_set_parameter_value(NetworkParameters& p, int id, double value);
 struct NetworkInput {double command_m{},supply_absolute_pa{},reservoir_temperature_k{},external_load_n{};};
 struct NetworkDiagnostics {
  ValveFlows valve_flows{}; ValveEdgeAreas valve_edge_areas{}; std::array<double,4> valve_node_pressure_pa{};

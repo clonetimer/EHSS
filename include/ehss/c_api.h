@@ -141,6 +141,7 @@ typedef struct ehss_tl_step_report {
 EHSS_API ehss_tl_session_handle* ehss_tl_session_create(void);
 EHSS_API void ehss_tl_session_destroy(ehss_tl_session_handle* session);
 EHSS_API int ehss_tl_session_reset(ehss_tl_session_handle* session);
+EHSS_API int ehss_tl_session_set_model_profile(ehss_tl_session_handle* session, int profile);
 EHSS_API double ehss_tl_session_time(const ehss_tl_session_handle* session);
 EHSS_API double ehss_tl_session_suggested_step(const ehss_tl_session_handle* session);
 EHSS_API int ehss_tl_session_get_state(
@@ -223,8 +224,19 @@ typedef enum ehss_tl_parameter_id {
     EHSS_TL_PARAM_VALVE_OVERLAP_PA,
     EHSS_TL_PARAM_VALVE_OVERLAP_PB,
     EHSS_TL_PARAM_VALVE_OVERLAP_AT,
-    EHSS_TL_PARAM_VALVE_OVERLAP_BT
+    EHSS_TL_PARAM_VALVE_OVERLAP_BT,
+    EHSS_TL_PARAM_COMMAND_PROFILE,
+    EHSS_TL_PARAM_COMMAND_START_TIME,
+    EHSS_TL_PARAM_COMMAND_BEFORE,
+    EHSS_TL_PARAM_COMMAND_AFTER,
+    EHSS_TL_PARAM_COMMAND_AMPLITUDE,
+    EHSS_TL_PARAM_COMMAND_FREQUENCY,
+    EHSS_TL_PARAM_COMMAND_RATE,
+    EHSS_TL_PARAM_COMMAND_PHASE,
+    EHSS_TL_PARAM_COMMAND_SEED
 } ehss_tl_parameter_id;
+
+/* Model profile: 0 = Simscape-compatible, 1 = diagnosis-extended. */
 
 typedef enum ehss_fault_target {
     EHSS_FAULT_DIRECTIONAL_VALVE = 0,

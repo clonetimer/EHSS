@@ -12,6 +12,16 @@ EHSS C++ 是面向电液伺服系统控制、故障仿真、诊断数据生成�
 - 13 类物理故障 × 3 严重度 × 3 激励的 120 场景可辨识性实验；
 - 严格 `simscape_compatible` 与诊断 `diagnosis_extended` 参数档分离。
 
+## 简版可视化工作台（R1）
+
+EHSS 提供本地 Web 仿真工作台，调用原生 Thermal Liquid DAE CLI 展示物理量曲线和历史运行。无需额外安装 Web 框架：
+
+```bash
+python3 workbench/server.py --build-dir build
+```
+
+浏览器打开 http://127.0.0.1:8765。详细说明及当前能力边界见 [workbench/README.md](workbench/README.md)。
+
 ## 构建
 
 ```bash

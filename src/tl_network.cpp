@@ -9,6 +9,147 @@
 #include <stdexcept>
 
 namespace ehss::tl {
+
+double tl_parameter_value(const NetworkParameters& p, int id) {
+    switch (id) {
+        case 0: return p.valve.leakage_area_m2;
+        case 1: return p.valve_deadzone_current_a;
+        case 2: return p.valve_wn_rad_s;
+        case 3: return p.valve_dc_gain_m_a;
+        case 4: return p.valve.max_spool_m;
+        case 5: return p.supply_pipe.diameter_m;
+        case 6: return p.return_pipe.diameter_m;
+        case 7: return p.a_pipe.diameter_m;
+        case 8: return p.b_pipe.diameter_m;
+        case 9: return p.actuator.leakage_m3_per_s_pa;
+        case 10: return p.actuator.coulomb_force_n;
+        case 11: return p.actuator.breakaway_force_n;
+        case 12: return p.actuator.viscous_n_s_m;
+        case 13: return p.relief.cracking_pressure_pa;
+        case 14: return p.relief.maximum_area_m2;
+        case 15: return p.makeup.maximum_area_m2;
+        case 16: return p.supply_before_absolute_pa;
+        case 17: return p.supply_after_absolute_pa;
+        case 18: return p.position_controller_a_per_m;
+        case 19: return p.valve_node_volume_m3;
+        case 20: return p.valve.area_gradient_m;
+        case 21: return p.actuator.area_a_m2;
+        case 22: return p.actuator.area_b_m2;
+        case 23: return p.actuator.mass_kg;
+        case 24: return p.actuator.external_leakage_a_m3_per_s_pa;
+        case 25: return p.actuator.external_leakage_b_m3_per_s_pa;
+        case 26: return p.entrained_air_fraction_ref;
+        case 27: return p.supply_filter.enabled ? 1.0 : 0.0;
+        case 28: return p.supply_filter.clean_pressure_drop_pa;
+        case 29: return p.supply_filter.nominal_flow_m3_s;
+        case 30: return p.supply_accumulator.enabled ? 1.0 : 0.0;
+        case 31: return p.supply_accumulator.precharge_pressure_pa;
+        case 32: return p.supply_accumulator.gas_volume_m3;
+        case 33: return p.supply_accumulator.maximum_fluid_volume_m3;
+        case 34: return p.supply_accumulator.port_resistance_pa_s_m3;
+        case 35: return p.supply_accumulator.maximum_flow_m3_s;
+        case 36: return p.pump_station.enabled ? 1.0 : 0.0;
+        case 37: return p.pump_station.displacement_m3_per_rev;
+        case 38: return p.pump_station.nominal_speed_rad_s;
+        case 39: return p.pump_station.volumetric_efficiency;
+        case 40: return p.pump_station.mechanical_efficiency;
+        case 41: return p.pump_station.internal_leakage_m3_s_pa;
+        case 42: return p.pump_station.outlet_volume_m3;
+        case 43: return p.pump_station.pressure_controller_per_pa;
+        case 44: return p.valve_actuator.detailed_dynamics_enabled ? 1.0 : 0.0;
+        case 45: return p.valve_actuator.coil_resistance_ref_ohm;
+        case 46: return p.valve_actuator.coil_inductance_h;
+        case 47: return p.valve_actuator.force_constant_n_a;
+        case 48: return p.valve_actuator.spool_mass_kg;
+        case 49: return p.valve_actuator.centering_spring_n_m;
+        case 50: return p.valve_actuator.coulomb_force_n;
+        case 51: return p.valve.overlap_pa_m;
+        case 52: return p.valve.overlap_pb_m;
+        case 53: return p.valve.overlap_at_m;
+        case 54: return p.valve.overlap_bt_m;
+        case 55: return static_cast<double>(p.command_profile);
+        case 56: return p.command_step_time_s;
+        case 57: return p.command_before_m;
+        case 58: return p.command_after_m;
+        case 59: return p.command_amplitude_m;
+        case 60: return p.command_frequency_hz;
+        case 61: return p.command_rate_m_s;
+        case 62: return p.command_phase_rad;
+        case 63: return static_cast<double>(p.command_seed);
+        default: throw std::invalid_argument("invalid TL parameter id");
+    }
+}
+
+void tl_set_parameter_value(NetworkParameters& p, int id, double value) {
+    switch (id) {
+        case 0: p.valve.leakage_area_m2=value; break;
+        case 1: p.valve_deadzone_current_a=value; break;
+        case 2: p.valve_wn_rad_s=value; break;
+        case 3: p.valve_dc_gain_m_a=value; break;
+        case 4: p.valve.max_spool_m=value; break;
+        case 5: p.supply_pipe.diameter_m=value; break;
+        case 6: p.return_pipe.diameter_m=value; break;
+        case 7: p.a_pipe.diameter_m=value; break;
+        case 8: p.b_pipe.diameter_m=value; break;
+        case 9: p.actuator.leakage_m3_per_s_pa=value; break;
+        case 10: p.actuator.coulomb_force_n=value; break;
+        case 11: p.actuator.breakaway_force_n=value; break;
+        case 12: p.actuator.viscous_n_s_m=value; break;
+        case 13: p.relief.cracking_pressure_pa=value; break;
+        case 14: p.relief.maximum_area_m2=value; break;
+        case 15: p.makeup.maximum_area_m2=value; break;
+        case 16: p.supply_before_absolute_pa=value; break;
+        case 17: p.supply_after_absolute_pa=value; break;
+        case 18: p.position_controller_a_per_m=value; break;
+        case 19: p.valve_node_volume_m3=value; break;
+        case 20: p.valve.area_gradient_m=value; break;
+        case 21: p.actuator.area_a_m2=value; break;
+        case 22: p.actuator.area_b_m2=value; break;
+        case 23: p.actuator.mass_kg=value; break;
+        case 24: p.actuator.external_leakage_a_m3_per_s_pa=value; break;
+        case 25: p.actuator.external_leakage_b_m3_per_s_pa=value; break;
+        case 26: p.entrained_air_fraction_ref=std::clamp(value,0.0,0.20); break;
+        case 27: p.supply_filter.enabled=value!=0.0; break;
+        case 28: p.supply_filter.clean_pressure_drop_pa=value; break;
+        case 29: p.supply_filter.nominal_flow_m3_s=value; break;
+        case 30: p.supply_accumulator.enabled=value!=0.0; break;
+        case 31: p.supply_accumulator.precharge_pressure_pa=value; break;
+        case 32: p.supply_accumulator.gas_volume_m3=value; break;
+        case 33: p.supply_accumulator.maximum_fluid_volume_m3=value; break;
+        case 34: p.supply_accumulator.port_resistance_pa_s_m3=value; break;
+        case 35: p.supply_accumulator.maximum_flow_m3_s=value; break;
+        case 36: p.pump_station.enabled=value!=0.0; break;
+        case 37: p.pump_station.displacement_m3_per_rev=value; break;
+        case 38: p.pump_station.nominal_speed_rad_s=value; break;
+        case 39: p.pump_station.volumetric_efficiency=std::clamp(value,0.01,1.0); break;
+        case 40: p.pump_station.mechanical_efficiency=std::clamp(value,0.01,1.0); break;
+        case 41: p.pump_station.internal_leakage_m3_s_pa=value; break;
+        case 42: p.pump_station.outlet_volume_m3=value; break;
+        case 43: p.pump_station.pressure_controller_per_pa=value; break;
+        case 44: p.valve_actuator.detailed_dynamics_enabled=value!=0.0; break;
+        case 45: p.valve_actuator.coil_resistance_ref_ohm=value; break;
+        case 46: p.valve_actuator.coil_inductance_h=value; break;
+        case 47: p.valve_actuator.force_constant_n_a=value; break;
+        case 48: p.valve_actuator.spool_mass_kg=value; break;
+        case 49: p.valve_actuator.centering_spring_n_m=value; break;
+        case 50: p.valve_actuator.coulomb_force_n=value; break;
+        case 51: p.valve.overlap_pa_m=value; break;
+        case 52: p.valve.overlap_pb_m=value; break;
+        case 53: p.valve.overlap_at_m=value; break;
+        case 54: p.valve.overlap_bt_m=value; break;
+        case 55: if (value < 0.0 || value > 5.0 || std::floor(value) != value) throw std::invalid_argument("invalid command profile"); p.command_profile=static_cast<int>(value); break;
+        case 56: p.command_step_time_s=std::max(0.0,value); break;
+        case 57: p.command_before_m=value; break;
+        case 58: p.command_after_m=value; break;
+        case 59: p.command_amplitude_m=std::clamp(value,0.0,0.04); break;
+        case 60: p.command_frequency_hz=std::clamp(value,0.01,20.0); break;
+        case 61: p.command_rate_m_s=std::clamp(value,0.0001,1.0); break;
+        case 62: p.command_phase_rad=value; break;
+        case 63: if (value < 0.0 || value > 4294967295.0 || std::floor(value) != value) throw std::invalid_argument("invalid command seed"); p.command_seed=static_cast<std::uint64_t>(value); break;
+        default: throw std::invalid_argument("invalid TL parameter id");
+    }
+}
+
 namespace {
 
 // ---- EHSS 任务剖面：位置指令 command_m 的轨迹生成（充分发掘作动器运行任务）----
@@ -46,6 +187,8 @@ inline double bandlimited_value(double t, std::uint64_t seed, double norm) noexc
     for (int i = 0; i < 4; ++i) s += a[i] * std::sin(2.0 * ehss::kPi * f[i] * t + hash_phase(seed, i));
     return norm * (s / 2.5);
 }
+double step_value(double t, double event_time, double before, double after) noexcept;
+
 double command_profile_value(const NetworkParameters& p, double t) noexcept {
     const double bias = p.command_before_m;
     const double t0 = p.command_step_time_s;

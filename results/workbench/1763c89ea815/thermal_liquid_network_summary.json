@@ -1,0 +1,21 @@
+{
+  "model": "thermal_liquid_component_network_index1_dae",
+  "finite": true,
+  "sample_count": 301,
+  "accepted_steps": 1820,
+  "rejected_steps": 0,
+  "newton_iterations": 10244,
+  "minimum_step": 2.5831673702847446e-08,
+  "maximum_step": 0.00020000000000000573,
+  "final_position": 0.011802251278600649,
+  "final_velocity": 0.050738470761838371,
+  "final_pressure_a": 4047751.4561220924,
+  "final_pressure_b": 2357546.986867765,
+  "final_temperature_a": 313.14999999999998,
+  "final_temperature_b": 313.14999999999998,
+  "final_accumulator_fluid_volume": 1.3076835079308776e-05,
+  "final_pump_outlet_pressure": 6294605.3528244365,
+  "final_pump_speed": 152.72272848753576,
+  "final_valve_coil_current": 0.051068167313392185,
+  "final_total_stored_energy": 167478.09125020078
+}

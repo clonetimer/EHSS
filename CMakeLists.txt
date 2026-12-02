@@ -17,7 +17,9 @@ if(UNIX AND NOT APPLE)
 endif()
 
 if(MSVC)
-    add_compile_options(/W4 /permissive-)
+    # Source files and public headers are UTF-8; keep MSVC's source and execution
+    # character sets consistent with GCC/Clang and avoid ACP-936 token corruption.
+    add_compile_options(/W4 /permissive- /utf-8)
 else()
     add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 endif()
@@ -109,3 +111,6 @@ install(DIRECTORY matlab/ DESTINATION share/ehss/matlab)
 install(FILES python/ehss_ctypes.py python/align_simscape.py python/check_simscape_parameter_contract.py
     python/analyze_identifiability.py DESTINATION share/ehss/python)
 install(FILES README.md CHANGELOG.md DESTINATION share/ehss)
+
+# Optional local web workbench (Python standard library only).
+install(DIRECTORY workbench/ DESTINATION share/ehss/workbench)

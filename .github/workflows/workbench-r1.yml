@@ -1,0 +1,49 @@
+name: EHSS Workbench R1
+
+on:
+  push:
+    branches: [main, "feat/ehss-workbench-r1"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  release-and-workbench:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
+      - name: Configure
+        if: runner.os == 'Linux'
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEHSS_BUILD_TESTS=ON
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build -DEHSS_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+      - name: C++ tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Set up Node.js for browser script syntax validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Python syntax check
+        run: python -m py_compile workbench/server.py tests/test_workbench.py
+      - name: Linux launcher syntax check
+        if: runner.os == 'Linux'
+        run: bash -n workbench/start_workbench.sh
+      - name: Windows launcher syntax check
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "workbench/start_workbench_windows.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { throw ($errors | Out-String) }
+      - name: Workbench end-to-end smoke test
+        run: python tests/test_workbench.py
