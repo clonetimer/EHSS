@@ -138,6 +138,8 @@ def main() -> int:
         assert "full-rate raw CSV" not in analysis["limitations"][0]
         assert all(run_item["analysis_sample_count_source"] == "thermal_liquid_network.csv"
                    for group in analysis["groups"] for run_item in group["runs"])
+        assert all(run_item["configuration_sha256"] and run_item["reproducibility_manifest_sha256"]
+                   for group in analysis["groups"] for run_item in group["runs"])
         fault_consistency = next(item for item in analysis["consistency"] if item["run_id"] == fault_run["run_id"])
         assert fault_consistency["compatible_with_baseline"] is True
         windowed_analysis = request("/api/experiments/" + research["experiment_id"] + "/analysis?start_time=0.01&end_time=0.04&steady_start=0.02&steady_end=0.04")
