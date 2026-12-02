@@ -26,6 +26,10 @@ py workbench/server.py --build-dir build-release
 
 浏览器打开 http://127.0.0.1:8765 。
 
+## UI R2 产品化升级
+
+R2 在独立分支推进，不改变 R1 正式版。设计计划见 [WORKBENCH_UI_R2_PLAN.md](../docs/WORKBENCH_UI_R2_PLAN.md)，设计规范见 [WORKBENCH_UI_DESIGN_SYSTEM_R2.md](../docs/WORKBENCH_UI_DESIGN_SYSTEM_R2.md)。设备部件与分系统映射以 [device_registry.json](device_registry.json) 为基线；参数组映射复用 `workbench/parameters.py`。
+
 ## R1 首版能力
 
 - 选择 \`simscape_compatible\` 或 \`diagnosis_extended\` 模型档案（界面显示为 Simscape 对齐档、诊断扩展档）。
