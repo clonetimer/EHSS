@@ -120,6 +120,24 @@ main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 au
 .component-dataset-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #2c465d;font-size:10px}
 .component-dataset-item button{font-size:10px;padding:4px 7px;min-height:26px}
 .component-history-status{font-size:10px;padding:3px 6px;border-radius:3px;background:#4b3b28;color:#e9c17d}
+.research-workspace{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-height:100%;height:100%}
+.research-create{padding:16px}
+.research-create h2{margin:0 0 4px;font-size:18px}
+.research-create p{margin:0;font-size:11px}
+.research-actions{display:flex;align-items:center;gap:12px;margin-top:8px}
+.research-columns{display:grid;grid-template-columns:minmax(240px,.8fr) minmax(0,2fr);gap:12px;min-height:0}
+.research-list-panel,.research-detail-panel{min-height:0;overflow:auto;padding:14px}
+.research-list-item{width:100%;display:block;text-align:left;padding:10px;margin:0 0 7px;background:#142a3e;border:1px solid #30495e;color:#e8f0f6}
+.research-list-item.active{border-color:#55b9b0;background:#1b3b50}
+.research-list-item small{display:block;color:#9eb2c3;margin-top:5px}
+.research-detail-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.research-detail-head h3{margin:0}
+.research-assignment{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #304457}
+.research-assignment .field{min-width:150px;margin:0}
+.research-group{border:1px solid #304457;background:#13283a;border-radius:7px;padding:12px;margin-top:10px}
+.research-group-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.research-run{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #304457;font-size:11px}
+@media(max-width:850px){#researchTab{overflow:auto}.research-workspace{height:auto}.research-columns{grid-template-columns:1fr}.research-list-panel{max-height:260px}}
 .component-telemetry{margin-top:10px;border:1px solid #36556d;background:#10263a;border-radius:5px;padding:10px;min-height:72px}
 .telemetry-empty{font-size:11px;color:#8fa7ba;line-height:1.6}
 .telemetry-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -328,6 +346,7 @@ details.config-fold .field{margin:5px 0}
 <nav class="tabbar" id="workbenchTabs" aria-label="工作台页面">
 <button class="tab-button active" data-tab="deviceTab">设备总览</button>
 <button class="tab-button" data-tab="historyTab">实验记录</button>
+<button class="tab-button" data-tab="researchTab">科研实验</button>
 <button class="tab-button" data-tab="datasetTab">诊断数据集</button>
 </nav>
 <main id="main">
@@ -508,6 +527,29 @@ details.config-fold .field{margin:5px 0}
 <details class="notice" id="explorerNotice"><summary>measurement / truth 分离说明</summary><div>测量视图只展示 measurement_* 及有效性/更新标记；真值视图单独读取 truth_*，不得作为诊断算法输入。</div></details>
 <div id="explorerMeta" class="muted" style="font-size:11px;margin:10px 0">选择数据集和场景后查看通道时序。</div>
 <div class="chart-card"><h3 id="explorerTitle">场景时序</h3><canvas id="explorerChart" style="width:100%;height:240px;display:block"></canvas></div>
+</div>
+</section>
+ <section class="tab-panel" id="researchTab">
+<div class="research-workspace">
+<div class="panel research-create">
+<div class="page-heading"><div><h2>科研实验工作空间</h2><p class="muted">将多个仿真 Run 组织为可追溯的基准、故障、参数变化和消融实验。</p></div></div>
+<div class="grid" style="grid-template-columns:1fr 2fr;gap:10px">
+<div class="field"><label for="researchName">实验名称</label><input id="researchName" maxlength="80" placeholder="例如：阀内泄漏敏感性分析"></div>
+<div class="field"><label for="researchObjective">研究目标 / 假设</label><input id="researchObjective" maxlength="1000" placeholder="描述本次实验希望验证的问题"></div>
+</div>
+<div class="research-actions"><button type="button" class="primary" id="createResearchExperiment">创建实验</button><span id="researchMessage" class="muted" aria-live="polite"></span></div>
+</div>
+<div class="research-columns">
+<div class="panel research-list-panel"><h3>实验项目</h3><div id="researchList" class="empty">正在读取实验项目…</div></div>
+<div class="panel research-detail-panel"><div class="research-detail-head"><h3 id="researchDetailTitle">选择一个科研实验</h3><span id="researchDetailMeta" class="muted"></span></div>
+<p id="researchDetailObjective" class="muted">创建实验后，可以将实验记录中的 Run 加入对应分组。</p>
+<div class="research-assignment">
+<div class="field"><label for="researchGroup">目标分组</label><select id="researchGroup"><option value="baseline">基准组</option><option value="fault">故障组</option><option value="parameter">参数变化组</option><option value="ablation">消融组</option></select></div>
+<button type="button" class="secondary" id="assignResearchRuns" disabled>将实验记录中勾选的 Run 加入分组</button>
+</div>
+<div id="researchGroups" class="research-groups"><div class="empty">尚未选择实验。</div></div>
+</div>
+</div>
 </div>
 </section>
 </main>
@@ -822,6 +864,75 @@ function makeChartCard(data,key,i){const item=data.series[key],card=document.cre
  };
  requestAnimationFrame(paint);return card}
 function render(data){latest=data;const s=data.summary,m=data.run;$("samples").textContent=Number(m.sample_count).toLocaleString();$("accepted").textContent=s.accepted_steps??"—";$("rejected").textContent=s.rejected_steps??"—";$("elapsed").textContent=m.elapsed_seconds+" s";$("runLabel").textContent=m.run_id+" · "+m.profile_name;$("chartHint").textContent="数据源：EHSS C++ Thermal Liquid DAE · "+m.sample_count+" 点";const root=$("charts");root.innerHTML="";channelOrder.forEach((key,i)=>{if(primaryChannels.includes(key))root.appendChild(makeChartCard(data,key,i))});const extra=channelOrder.filter(k=>!primaryChannels.includes(k));if(extra.length){const box=document.createElement("details");box.className="compact-disclosure chart-extra";const summary=document.createElement("summary");summary.textContent="更多物理量曲线";const count=document.createElement("span");count.className="compact-count";count.textContent=extra.length+" 项";summary.appendChild(count);box.appendChild(summary);const grid=document.createElement("div");grid.className="chart-grid compact";grid.style.marginTop="8px";extra.forEach(key=>grid.appendChild(makeChartCard(data,key,channelOrder.indexOf(key))));box.appendChild(grid);box.addEventListener("toggle",()=>{if(box.open)grid.querySelectorAll("canvas").forEach((c,j)=>drawChart(c,data.time,data.series[extra[j]].values,j%2?"#52b5a4":"#5b9bd5"))});root.appendChild(box)}}
+let activeResearchExperimentId=null;
+async function refreshResearchExperiments(selectId=null){
+ const root=$("researchList");
+ try{
+  const data=await api("/api/experiments");
+  root.replaceChildren();
+  if(!data.experiments.length){root.className="empty";root.textContent="暂无科研实验。创建实验后，将仿真 Run 分组管理。";return}
+  root.className="";
+  data.experiments.forEach(item=>{
+   const button=document.createElement("button");button.type="button";button.className="research-list-item"+(item.experiment_id===activeResearchExperimentId?" active":"");
+   const title=document.createElement("strong");title.textContent=item.name;
+   const meta=document.createElement("small");meta.textContent=item.run_count+" 个 Run · "+item.created_at;
+   button.append(title,meta);button.onclick=()=>openResearchExperiment(item.experiment_id);
+   root.appendChild(button);
+  });
+  if(selectId)await openResearchExperiment(selectId);
+  else if(activeResearchExperimentId)await openResearchExperiment(activeResearchExperimentId);
+ }catch(error){root.className="empty";root.textContent="实验列表读取失败："+error.message}
+}
+async function openResearchExperiment(experimentId){
+ try{
+  const item=await api("/api/experiments/"+encodeURIComponent(experimentId));
+  activeResearchExperimentId=experimentId;
+  $("researchDetailTitle").textContent=item.name;
+  $("researchDetailMeta").textContent="创建于 "+item.created_at+" · 更新于 "+item.updated_at;
+  $("researchDetailObjective").textContent=item.objective||"未填写研究目标";
+  $("assignResearchRuns").disabled=false;
+  const root=$("researchGroups");root.replaceChildren();
+  item.groups.forEach(group=>{
+   const section=document.createElement("section");section.className="research-group";
+   const head=document.createElement("div");head.className="research-group-head";
+   const title=document.createElement("strong");title.textContent=group.label;
+   const count=document.createElement("span");count.className="muted";count.textContent=group.run_ids.length+" 个 Run";
+   head.append(title,count);section.appendChild(head);
+   const desc=document.createElement("p");desc.className="muted";desc.textContent=group.description;section.appendChild(desc);
+   group.run_ids.forEach(runId=>{
+    const row=document.createElement("div");row.className="research-run";
+    const id=document.createElement("span");id.textContent=runId;
+    const view=document.createElement("button");view.type="button";view.className="secondary";view.textContent="查看结果";
+    view.onclick=async()=>{try{const result=await api("/api/runs/"+runId);openRunResult(result)}catch(error){$("researchMessage").textContent=error.message}};
+    row.append(id,view);section.appendChild(row);
+   });
+   if(!group.run_ids.length){const empty=document.createElement("div");empty.className="muted";empty.textContent="尚未加入运行记录";section.appendChild(empty)}
+   root.appendChild(section);
+  });
+  root.dataset.experimentId=experimentId;
+  document.querySelectorAll(".research-list-item").forEach(button=>button.classList.toggle("active",button.querySelector("strong")?.textContent===item.name));
+ }catch(error){$("researchMessage").textContent="打开实验失败："+error.message}
+}
+$("createResearchExperiment").onclick=async()=>{
+ const name=$("researchName").value.trim(),objective=$("researchObjective").value.trim();
+ try{
+  const item=await api("/api/experiments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,objective})});
+  $("researchName").value="";$("researchObjective").value="";
+  $("researchMessage").textContent="实验已创建";
+  await refreshResearchExperiments(item.experiment_id);
+ }catch(error){$("researchMessage").textContent="创建实验失败："+error.message}
+};
+$("assignResearchRuns").onclick=async()=>{
+ if(!activeResearchExperimentId)return;
+ const selected=Array.from(document.querySelectorAll("#history .compare-run:checked")).map(input=>input.value);
+ if(!selected.length){$("researchMessage").textContent="请先在「实验记录」中勾选至少一个 Run";return}
+ const groupId=$("researchGroup").value;
+ try{
+  for(const runId of selected)await api("/api/experiments/"+activeResearchExperimentId+"/runs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:runId,group_id:groupId})});
+  $("researchMessage").textContent="已将 "+selected.length+" 个 Run 加入"+$("researchGroup").selectedOptions[0].textContent;
+  await refreshResearchExperiments(activeResearchExperimentId);
+ }catch(error){$("researchMessage").textContent="加入实验失败："+error.message}
+};
 async function refreshHistory(){try{const data=await api("/api/runs");if(!data.runs.length){$("history").className="empty";$("history").textContent="暂无历史运行";return}const table=document.createElement("table");table.innerHTML="<thead><tr><th>运行 ID</th><th>模型档案</th><th>工况 / 故障</th><th>时长</th><th>采样点</th><th>状态</th><th>对比</th><th></th></tr></thead>";const body=document.createElement("tbody");data.runs.forEach(run=>{const tr=document.createElement("tr");[run.run_id,run.profile_name,run.fault_name||"正常工况",run.stop_time+" s",Number(run.sample_count).toLocaleString(),run.status].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});const pickCell=document.createElement("td"),pick=document.createElement("input");pick.type="checkbox";pick.className="compare-run";pick.value=run.run_id;pickCell.appendChild(pick);tr.appendChild(pickCell);const td=document.createElement("td"),b=document.createElement("button");b.className="secondary";b.textContent="查看";b.onclick=async()=>{try{const data=await api("/api/runs/"+run.run_id);openRunResult(data)}catch(e){$("error").textContent=e.message}};td.appendChild(b);const csvLink=document.createElement("a");csvLink.href="/api/runs/"+run.run_id+"/csv";csvLink.textContent="CSV";csvLink.className="muted";csvLink.style.marginLeft="8px";const jsonLink=document.createElement("a");jsonLink.href="/api/runs/"+run.run_id+"/summary";jsonLink.textContent="摘要";jsonLink.className="muted";jsonLink.style.marginLeft="6px";const reportLink=document.createElement("a");reportLink.href="/api/runs/"+run.run_id+"/report";reportLink.textContent="报告";reportLink.className="muted";reportLink.style.marginLeft="6px";td.append(csvLink,jsonLink,reportLink);tr.appendChild(td);body.appendChild(tr)});table.appendChild(body);$("history").className="";$("history").innerHTML="";$("history").appendChild(table)}catch(e){$("history").textContent=e.message}}
 $("profile").onchange=()=>{$("profileHint").textContent=$("profile").value==="simscape"?"受控压力源与等效方向阀，用于轨迹对齐。":"启用非理想泵站和详细方向阀等诊断扩展模型。";for(const option of $("faultType").options){if(option.value.startsWith("pump_"))option.disabled=$("profile").value!=="diagnosis"}if($("profile").value!=="diagnosis"&&$("faultType").value.startsWith("pump_"))$("faultType").value="none"};
 $("commandProfile").onchange=()=>{$("stepEndField").style.display=["step","ramp"].includes($("commandProfile").value)?"block":"none"};
@@ -829,6 +940,7 @@ $("run").onclick=async()=>{$("run").disabled=true;$("run").textContent="仿真�
 $("commandProfile").onchange();
 $("profile").onchange();
 $("refresh").onclick=refreshHistory;
+refreshResearchExperiments();
 
 (function setupConfigModal(){
  const modal=$("configModal"),aside=$("simulationConfig"),home=aside.parentElement;
