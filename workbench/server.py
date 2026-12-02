@@ -1299,6 +1299,19 @@ class Handler(BaseHTTPRequestHandler):
                                 "absolute_delta": delta, "percent_change": percent,
                                 "percent_change_status": "baseline_near_zero" if percent is None else "available",
                             })
+                analysis_limitations = [
+                    "The default analysis window is the common time overlap of all included Runs.",
+                    "Steady-window statistics are only calculated when a researcher explicitly supplies both steady_start and steady_end.",
+                    "Group summaries weight each Run equally, not each sample equally.",
+                    "Run-to-run standard deviation, standard error and CV are descriptive dispersion only; they are not confidence intervals or inferential statistics.",
+                    "No confidence intervals or statistical significance tests are computed.",
+                    "A configuration match is necessary but does not alone establish a scientifically fair comparison.",
+                ]
+                if resampling_info["applied"]:
+                    analysis_limitations.extend([
+                        "Explicit piecewise-linear resampling was applied; leave-one-out local residuals are descriptive diagnostics, not guaranteed interpolation error bounds.",
+                        "Resampling does not create new physical information and may smooth dynamics between source samples.",
+                    ])
                 self.send_json({
                     "experiment_id": experiment["experiment_id"], "name": experiment["name"],
                     "objective": experiment.get("objective"), "groups": groups,
@@ -1319,7 +1332,7 @@ class Handler(BaseHTTPRequestHandler):
                     "steady_window_basis": "Steady-window summaries are calculated only for the explicitly user-selected interval; the application does not infer steady state automatically.",
                     "consistency_basis": "Checks model profile, simulation duration, output interval and excitation settings against the first baseline run. Fault and physical-parameter changes are treated as independent variables.",
                     "effect_basis": "Absolute delta = candidate group mean - baseline group mean. Percent change = delta / abs(baseline group mean) * 100; suppressed when baseline magnitude is <= 1e-12 in the channel's native unit.",
-                    "limitations": ["Scientific metrics use all saved rows in the original thermal_liquid_network.csv; visual display curves remain downsampled.", "The default analysis window is the common time overlap of all included Runs.", "Steady-window statistics are only calculated when a researcher explicitly supplies both steady_start and steady_end.", "Group summaries weight each Run equally, not each sample equally.", "Run-to-run standard deviation, standard error and CV are descriptive dispersion only; they are not confidence intervals or inferential statistics.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
+                    "limitations": analysis_limitations,
                 })
             except FileNotFoundError:
                 self.send_json({"error": "实验或运行结果不存在"}, 404)
