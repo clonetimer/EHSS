@@ -1330,6 +1330,18 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
             raw_fault_end = payload.get("fault_end", -1.0)
             fault_end = -1.0 if raw_fault_end in (None, "", -1, "-1") else finite_number(raw_fault_end, "故障结束时间", 0.0, stop)
             fault_severity = finite_number(payload.get("fault_severity", 0.5), "故障严重度", 0.0, 1.0)
+            parameter_profile_id = payload.get("parameter_profile_id")
+            parameter_profile_name = None
+            if parameter_profile_id is not None:
+                if not isinstance(parameter_profile_id, str) or not parameter_profile_id.isalnum():
+                    raise ValueError("参数配置档案 ID 无效")
+                try:
+                    saved_profile = json.loads((PARAMETER_PROFILES / (parameter_profile_id + ".json")).read_text(encoding="utf-8"))
+                except FileNotFoundError:
+                    raise ValueError("指定的参数配置档案不存在") from None
+                if saved_profile.get("model_profile") != profile:
+                    raise ValueError("参数配置档案的模型档案与当前仿真不一致")
+                parameter_profile_name = saved_profile.get("name")
             physical_parameters = payload.get("physical_parameters", {})
             if not isinstance(physical_parameters, dict):
                 raise ValueError("物理参数必须是一个对象")
@@ -1414,6 +1426,8 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
                 "fault_end": fault_end if fault_type != "none" else None,
                 "fault_severity": fault_severity if fault_type != "none" else None,
                 "physical_parameters": {str(pid): value for pid, value in parameter_overrides},
+                "parameter_profile_id": parameter_profile_id,
+                "parameter_profile_name": parameter_profile_name,
                 "created_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(started)),
                 "elapsed_seconds": round(time.time() - started, 3),
                 "status": "completed",
