@@ -82,6 +82,14 @@ def main() -> int:
         assert result["run"]["parameter_profile_id"] == saved_profile["profile_id"]
         assert result["run"]["parameter_profile_name"] == saved_profile["name"]
         run = result["run"]
+        assert run["configuration_sha256"]
+        reproducibility = request("/api/runs/" + run["run_id"] + "/reproducibility")
+        assert reproducibility["integrity_ok"] is True
+        assert reproducibility["manifest"]["schema_version"] == "ehss-run-reproducibility/1.0"
+        assert reproducibility["manifest"]["configuration"]["excitation"]["seed"] == 12345
+        assert len(reproducibility["manifest"]["engine"]["sha256"]) == 64
+        assert all(item["matches"] for item in reproducibility["artifacts"])
+        assert reproducibility["manifest_matches_run_record"] is True
         research = request("/api/experiments", {
             "name": "E2E valve fault comparison",
             "objective": "Verify component-level fault response against baseline.",
@@ -485,6 +493,19 @@ def main() -> int:
                 break
             time.sleep(0.05)
         assert stopped is not None and stopped["status"] == "stopped", stopped
+
+        run_csv = ROOT / "results" / "workbench" / run["run_id"] / "thermal_liquid_network.csv"
+        original_csv = run_csv.read_bytes()
+        try:
+            run_csv.write_bytes(original_csv + b"\\n")
+            tampered = request("/api/runs/" + run["run_id"] + "/reproducibility")
+            assert tampered["integrity_ok"] is False
+            csv_check = next(item for item in tampered["artifacts"] if item["artifact"] == "thermal_liquid_network.csv")
+            assert csv_check["exists"] is True and csv_check["matches"] is False
+        finally:
+            run_csv.write_bytes(original_csv)
+        restored = request("/api/runs/" + run["run_id"] + "/reproducibility")
+        assert restored["integrity_ok"] is True
         print("EHSS Workbench end-to-end smoke test: PASS")
         return 0
     finally:
