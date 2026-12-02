@@ -39,17 +39,16 @@ def main() -> int:
                 output = server.stdout.read() if server.stdout else ""
                 raise RuntimeError(f"workbench server exited early:\n{output}")
             try:
-                device_registry = request("/api/device-registry")
-        assert device_registry["schema_version"] == "ehss-workbench-device-registry/1.0"
-        assert len(device_registry["components"]) == 8
-        assert len(device_registry["subsystems"]) == 5
-        assert all(component["id"] and component["telemetry"] is not None for component in device_registry["components"])
-
-        capabilities = request("/api/capabilities")
+                capabilities = request("/api/capabilities")
                 break
             except (URLError, TimeoutError):
                 time.sleep(0.25)
         assert capabilities is not None, "workbench server did not become ready"
+        device_registry = request("/api/device-registry")
+        assert device_registry["schema_version"] == "ehss-workbench-device-registry/1.0"
+        assert len(device_registry["components"]) == 8
+        assert len(device_registry["subsystems"]) == 5
+        assert all(component["id"] and component["telemetry"] is not None for component in device_registry["components"])
         assert capabilities["ready"], capabilities.get("error")
         assert capabilities["engine"] == "EHSS C++ Thermal Liquid DAE"
         assert capabilities["fault_injection"] is True
