@@ -120,6 +120,17 @@ main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 au
 .component-dataset-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #2c465d;font-size:10px}
 .component-dataset-item button{font-size:10px;padding:4px 7px;min-height:26px}
 .component-history-status{font-size:10px;padding:3px 6px;border-radius:3px;background:#4b3b28;color:#e9c17d}
+.research-analysis-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.research-analysis{margin:10px 0 14px}
+.analysis-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.analysis-summary-card{padding:9px;background:#142a3e;border:1px solid #30495e;border-radius:6px}
+.analysis-summary-card strong{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.analysis-summary-card span{font-size:10px;color:#9eb2c3}
+.analysis-table-wrap{overflow:auto;margin-top:10px}
+.analysis-table{width:100%;border-collapse:collapse;font-size:11px}
+.analysis-table th,.analysis-table td{padding:7px 9px;border-bottom:1px solid #304457;text-align:left;white-space:nowrap}
+.analysis-ok{color:#65c49a}.analysis-warn{color:#e0b366}
+@media(max-width:900px){.analysis-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .research-workspace{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-height:100%;height:100%}
 .research-create{padding:16px}
 .research-create h2{margin:0 0 4px;font-size:18px}
@@ -547,6 +558,8 @@ details.config-fold .field{margin:5px 0}
 <div class="field"><label for="researchGroup">目标分组</label><select id="researchGroup"><option value="baseline">基准组</option><option value="fault">故障组</option><option value="parameter">参数变化组</option><option value="ablation">消融组</option></select></div>
 <button type="button" class="secondary" id="assignResearchRuns" disabled>将实验记录中勾选的 Run 加入分组</button>
 </div>
+<div class="research-analysis-actions"><button type="button" class="primary" id="analyzeResearchExperiment" disabled>一致性检查与指标汇总</button><button type="button" class="secondary" id="exportResearchReport" disabled>导出实验分析 JSON</button><span id="researchAnalysisStatus" class="muted"></span></div>
+<div id="researchAnalysis" class="research-analysis"><div class="empty">选择实验并执行分析。</div></div>
 <div id="researchGroups" class="research-groups"><div class="empty">尚未选择实验。</div></div>
 </div>
 </div>
@@ -883,6 +896,64 @@ async function refreshResearchExperiments(selectId=null){
   else if(activeResearchExperimentId)await openResearchExperiment(activeResearchExperimentId);
  }catch(error){root.className="empty";root.textContent="实验列表读取失败："+error.message}
 }
+let latestResearchAnalysis=null;
+async function analyzeResearchExperiment(){
+ if(!activeResearchExperimentId)return;
+ const status=$("researchAnalysisStatus"),root=$("researchAnalysis");
+ status.textContent="正在分析实验配置和运行结果…";root.textContent="正在计算…";
+ try{
+  const data=await api("/api/experiments/"+encodeURIComponent(activeResearchExperimentId)+"/analysis");
+  latestResearchAnalysis=data;
+  root.replaceChildren();
+  const totalRuns=data.groups.reduce((sum,group)=>sum+group.runs.length,0);
+  const compatible=data.consistency.filter(item=>item.compatible_with_baseline).length;
+  const cards=document.createElement("div");cards.className="analysis-summary-grid";
+  [[data.groups.length+" 个","实验分组"],[totalRuns+" 次","仿真运行"],[compatible+" / "+data.consistency.length,"基准配置一致"],[data.consistency.length-compatible+" 个","配置有差异"]].forEach(([value,label])=>{
+   const card=document.createElement("div");card.className="analysis-summary-card";
+   const strong=document.createElement("strong");strong.textContent=value;
+   const caption=document.createElement("span");caption.textContent=label;
+   card.append(strong,caption);cards.appendChild(card);
+  });
+  root.appendChild(cards);
+  const consistencyTitle=document.createElement("h4");consistencyTitle.textContent="实验配置一致性检查";root.appendChild(consistencyTitle);
+  const table=document.createElement("table");table.className="analysis-table";
+  const thead=document.createElement("thead");thead.innerHTML="<tr><th>Run</th><th>所属分组</th><th>与基准组配置</th><th>差异字段</th></tr>";table.appendChild(thead);
+  const tbody=document.createElement("tbody");
+  data.consistency.forEach(item=>{
+   const row=document.createElement("tr");
+   [item.run_id,item.group_id,item.compatible_with_baseline?"一致":"存在差异",item.differences.map(diff=>diff.field).join(", ")||"—"].forEach((value,index)=>{
+    const cell=document.createElement("td");cell.textContent=value;
+    if(index===2)cell.className=item.compatible_with_baseline?"analysis-ok":"analysis-warn";
+    row.appendChild(cell);
+   });tbody.appendChild(row);
+  });
+  table.appendChild(tbody);const wrap=document.createElement("div");wrap.className="analysis-table-wrap";wrap.appendChild(table);root.appendChild(wrap);
+  const metricTitle=document.createElement("h4");metricTitle.textContent="分组物理量指标汇总";root.appendChild(metricTitle);
+  data.group_summaries.forEach(group=>{
+   const heading=document.createElement("div");heading.className="research-group-head";heading.style.marginTop="8px";
+   const label=document.createElement("strong");label.textContent=group.label;
+   const count=document.createElement("span");count.className="muted";count.textContent=group.run_count+" 次运行";
+   heading.append(label,count);root.appendChild(heading);
+   const metricTable=document.createElement("table");metricTable.className="analysis-table";
+   metricTable.innerHTML="<thead><tr><th>物理量</th><th>单位</th><th>组内 Run 均值的平均</th><th>Run RMS 的平均</th><th>组内最小值</th><th>组内最大值</th></tr></thead>";
+   const body=document.createElement("tbody");
+   Object.values(group.channels).forEach(metric=>{
+    const row=document.createElement("tr");
+    [metric.label,metric.unit,fmt(metric.mean_of_run_means),fmt(metric.mean_of_run_rms),fmt(metric.min),fmt(metric.max)].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+    body.appendChild(row);
+   });
+   metricTable.appendChild(body);const metricWrap=document.createElement("div");metricWrap.className="analysis-table-wrap";metricWrap.appendChild(metricTable);root.appendChild(metricWrap);
+  });
+  const basis=document.createElement("details");basis.className="compact-disclosure";const summary=document.createElement("summary");summary.textContent="统计口径与限制";const note=document.createElement("p");note.className="muted";note.textContent=data.comparison_basis+" "+data.consistency_basis+" 限制："+data.limitations.join("；");basis.append(summary,note);root.appendChild(basis);
+  $("exportResearchReport").disabled=false;status.textContent="分析完成 · "+new Date().toLocaleTimeString();
+ }catch(error){root.textContent="实验分析失败："+error.message;status.textContent="分析失败"}
+}
+$("analyzeResearchExperiment").onclick=analyzeResearchExperiment;
+$("exportResearchReport").onclick=()=>{
+ if(!latestResearchAnalysis)return;
+ const blob=new Blob([JSON.stringify(latestResearchAnalysis,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="EHSS_experiment_"+latestResearchAnalysis.experiment_id+"_analysis.json";link.click();URL.revokeObjectURL(url);
+};
 async function openResearchExperiment(experimentId){
  try{
   const item=await api("/api/experiments/"+encodeURIComponent(experimentId));
@@ -891,6 +962,8 @@ async function openResearchExperiment(experimentId){
   $("researchDetailMeta").textContent="创建于 "+item.created_at+" · 更新于 "+item.updated_at;
   $("researchDetailObjective").textContent=item.objective||"未填写研究目标";
   $("assignResearchRuns").disabled=false;
+  $("analyzeResearchExperiment").disabled=false;
+  $("exportResearchReport").disabled=!latestResearchAnalysis||latestResearchAnalysis.experiment_id!==experimentId;
   const root=$("researchGroups");root.replaceChildren();
   item.groups.forEach(group=>{
    const section=document.createElement("section");section.className="research-group";
