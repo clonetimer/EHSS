@@ -191,6 +191,9 @@ def main() -> int:
         assert resampling["target_dt_s"] == 0.005
         assert resampling["target_sample_count"] >= 2
         assert resampling["interpolation_error"]
+        assert "not a rigorous error bound" in resampling["error_interpretation"]
+        assert any("does not create new physical information" in item for item in resampled_analysis["limitations"])
+        assert resampled_analysis["analysis_window"]["end_time"] == 0.05
         try:
             request("/api/experiments/" + research["experiment_id"] + "/analysis?resample_dt=0.002")
             raise AssertionError("resampling must reject upsampling")
