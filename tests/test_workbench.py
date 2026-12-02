@@ -77,6 +77,21 @@ def main() -> int:
         assert sine["run"]["profile"] == "diagnosis"
         assert sine["run"]["command_profile"] == "sine"
         assert len(sine["series"]["command"]["values"]) == len(sine["time"])
+        fault_experiment = request("/api/runs", {
+            "profile": "diagnosis", "stop_time": 0.05, "output_dt": 0.005,
+            "command_profile": "step", "command_start": 0.01,
+            "fault_type": "valve_internal_leakage", "fault_profile": "step",
+            "fault_start": 0.01, "fault_end": 0.04, "fault_severity": 0.4,
+        })
+        assert fault_experiment["run"]["fault_type"] == "valve_internal_leakage"
+        valve_experiments = request("/api/components/valve/experiments")
+        assert valve_experiments["status"] == "historical_fault_experiment"
+        assert valve_experiments["related_runs"][0]["run_id"] == fault_experiment["run"]["run_id"]
+        assert valve_experiments["related_runs"][0]["match"] == "fault"
+        cylinder_experiments = request("/api/components/cylinder/experiments")
+        assert cylinder_experiments["status"] == "no_related_experiment"
+        assert "不代表当前设备实时故障状态" in valve_experiments["status_scope"]
+
         comparison = request("/api/compare", {"run_ids": [run["run_id"], sine["run"]["run_id"]]})
         assert len(comparison["runs"]) == 2
         assert comparison["runs"][0]["series"]["position"]["unit"] == "m"
@@ -211,6 +226,10 @@ def main() -> int:
         assert 'id="hydraulicSchematic"' in ui
         assert 'id="componentTelemetry"' in ui
         assert 'id="componentParameters"' in ui
+        assert 'id="componentHistory"' in ui
+        assert 'loadComponentExperiments(id)' in ui
+        assert 'api("/api/components/"+encodeURIComponent(componentId)+"/experiments")' in ui
+        assert 'view.onclick=async()=>{try{const result=await api("/api/runs/"+run.run_id);window.openRunResult(result)}' in ui
         assert 'window.openModelParameterGroup=async function(groupId)' in ui
         assert 'updateComponentTelemetry(snapshot)' in ui
         assert 'loadDeviceRegistry();' in ui
