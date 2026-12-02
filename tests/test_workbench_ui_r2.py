@@ -44,6 +44,7 @@ def main() -> int:
     assert "重采样误差诊断" in html and "leave_one_out_max_abs_residual" in html
     assert '/api/runs/"+run.run_id+"/reproducibility' in html
     assert 'reproducibilityLink.textContent="复现证据"' in html
+    assert 'replayButton.textContent="按原配置重跑"' in html and '/replay' in html
     assert "Run 清单与复现标识" in html and "provenanceRows" in html
     server = (ROOT / "workbench" / "server.py").read_text(encoding="utf-8")
     assert 'PARAMETER_PROFILES = RUNS / "parameter_profiles"' in server
@@ -53,6 +54,7 @@ def main() -> int:
     assert '"parameter_profile_id": parameter_profile_id' in server
     assert 'if path == "/api/device-registry":' in server
     assert 'path.endswith("/reproducibility")' in server
+    assert 'request_path.endswith("/replay")' in server and "replayed_from_run_id" in server
     assert 'ehss-run-reproducibility/1.0' in server
     assert '("配置 SHA-256", meta.get("configuration_sha256"))' in server
     assert "Preserve report access for R1 Runs" in server
