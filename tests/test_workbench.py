@@ -110,6 +110,10 @@ def main() -> int:
         assert len(analysis["groups"]) == 4
         assert analysis["consistency"]
         assert all(item["compatible_with_baseline"] for item in analysis["consistency"])
+        assert "original thermal_liquid_network.csv" in analysis["comparison_basis"]
+        assert "full-rate raw CSV" not in analysis["limitations"][0]
+        assert all(run_item["analysis_sample_count_source"] == "thermal_liquid_network.csv"
+                   for group in analysis["groups"] for run_item in group["runs"])
         fault_consistency = next(item for item in analysis["consistency"] if item["run_id"] == fault_run["run_id"])
         assert fault_consistency["compatible_with_baseline"] is True
         windowed_analysis = request("/api/experiments/" + research["experiment_id"] + "/analysis?start_time=0.01&end_time=0.04&steady_start=0.02&steady_end=0.04")
@@ -134,7 +138,8 @@ def main() -> int:
         assert position_effect["absolute_delta"] == position_effect["candidate_mean"] - position_effect["baseline_mean"]
         assert position_effect["percent_change_status"] in ("available", "baseline_near_zero")
         assert any("Group summaries weight each Run equally" in item for item in analysis["limitations"])
-        assert "downsampled" in analysis["limitations"][0]
+        assert "original thermal_liquid_network.csv" in analysis["limitations"][0]
+        assert "display curves remain downsampled" in analysis["limitations"][0]
         listed_experiments = request("/api/experiments")
         assert any(item["experiment_id"] == research["experiment_id"] for item in listed_experiments["experiments"])
         loaded_experiment = request("/api/experiments/" + research["experiment_id"])
