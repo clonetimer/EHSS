@@ -741,6 +741,63 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, json.JSONDecodeError) as exc:
                 self.send_json({"error": str(exc)}, 500)
             return
+        if path.startswith("/api/components/") and path.endswith("/experiments"):
+            parts = path.strip("/").split("/")
+            component_id = parts[2] if len(parts) == 4 else ""
+            registry_path = Path(__file__).resolve().parent / "device_registry.json"
+            try:
+                registry = json.loads(registry_path.read_text(encoding="utf-8"))
+                component = next((item for item in registry["components"] if item["id"] == component_id), None)
+                if component is None:
+                    self.send_json({"error": "未知设备部件"}, 404)
+                    return
+                fault_components = {
+                    "valve_internal_leakage": "valve", "valve_coil_resistance": "valve",
+                    "valve_spool_friction": "valve", "valve_asymmetry": "valve",
+                    "cylinder_internal_leakage": "cylinder", "cylinder_external_leakage": "cylinder",
+                    "cylinder_friction": "cylinder", "supply_pipe_blockage": "reservoir",
+                    "filter_blockage": "filter", "pump_vol_efficiency": "pump",
+                    "pump_leakage": "pump", "pump_speed_loss": "pump", "pump_regulator_drift": "pump",
+                }
+                related = []
+                for meta_path in sorted(RUNS.glob("*/run.json"), key=lambda item: item.stat().st_mtime, reverse=True):
+                    try:
+                        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError):
+                        continue
+                    fault_match = fault_components.get(meta.get("fault_type")) == component_id
+                    overrides = meta.get("physical_parameters", {})
+                    parameter_match = False
+                    for raw_id in overrides:
+                        try:
+                            parameter_match = parameter_match or GROUP_FOR_ID.get(int(raw_id)) == component.get("parameter_group")
+                        except (TypeError, ValueError):
+                            continue
+                    if fault_match or parameter_match:
+                        related.append({
+                            "run_id": meta.get("run_id"), "created_at": meta.get("created_at"),
+                            "profile_name": meta.get("profile_name"), "fault_name": meta.get("fault_name"),
+                            "fault_type": meta.get("fault_type"), "fault_severity": meta.get("fault_severity"),
+                            "status": meta.get("status"), "match": "fault" if fault_match else "parameter",
+                            "sample_count": meta.get("sample_count"), "stop_time": meta.get("stop_time"),
+                        })
+                    if len(related) >= 20:
+                        break
+                latest_fault = next((item for item in related if item["match"] == "fault"), None)
+                status = "historical_fault_experiment" if latest_fault else ("parameter_modified" if related else "no_related_experiment")
+                self.send_json({
+                    "component": component, "status": status,
+                    "status_label": {
+                        "historical_fault_experiment": "存在历史故障实验",
+                        "parameter_modified": "存在参数修改实验",
+                        "no_related_experiment": "暂无关联实验记录",
+                    }[status],
+                    "status_scope": "历史实验记录，不代表当前设备实时故障状态",
+                    "related_runs": related,
+                })
+            except (OSError, json.JSONDecodeError, KeyError) as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
         if path == "/api/device-registry":
             registry_path = Path(__file__).resolve().parent / "device_registry.json"
             try:
