@@ -501,7 +501,7 @@ def main() -> int:
         run_csv = ROOT / "results" / "workbench" / run["run_id"] / "thermal_liquid_network.csv"
         original_csv = run_csv.read_bytes()
         try:
-            run_csv.write_bytes(original_csv + b"\\n")
+            run_csv.write_bytes(original_csv + b"\n")
             tampered = request("/api/runs/" + run["run_id"] + "/reproducibility")
             assert tampered["integrity_ok"] is False
             csv_check = next(item for item in tampered["artifacts"] if item["artifact"] == "thermal_liquid_network.csv")
