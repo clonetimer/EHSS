@@ -122,7 +122,7 @@ def main() -> int:
         assert len(analysis["groups"]) == 4
         assert analysis["consistency"]
         assert all(item["compatible_with_baseline"] for item in analysis["consistency"])
-        assert "original thermal_liquid_network.csv" in analysis["comparison_basis"]
+        assert "every original CSV sample" in analysis["comparison_basis"]
         assert "full-rate raw CSV" not in analysis["limitations"][0]
         assert all(run_item["analysis_sample_count_source"] == "thermal_liquid_network.csv"
                    for group in analysis["groups"] for run_item in group["runs"])
