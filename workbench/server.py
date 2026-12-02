@@ -1099,6 +1099,24 @@ class Handler(BaseHTTPRequestHandler):
                             "baseline_fault_severity": reference_severity,
                             "parameter_changes": parameter_changes,
                         })
+                def summarize_run_dispersion(values):
+                    count = len(values)
+                    if count < 2:
+                        return {
+                            "sample_stddev": None, "standard_error": None,
+                            "cv_percent": None, "dispersion_status": "insufficient_runs",
+                        }
+                    mean_value = sum(values) / count
+                    variance = sum((value - mean_value) ** 2 for value in values) / (count - 1)
+                    stddev = math.sqrt(variance)
+                    cv = None if abs(mean_value) <= 1e-12 else stddev / abs(mean_value) * 100.0
+                    return {
+                        "sample_stddev": stddev,
+                        "standard_error": stddev / math.sqrt(count),
+                        "cv_percent": cv,
+                        "dispersion_status": "mean_near_zero" if cv is None else "descriptive",
+                    }
+
                 group_summaries = []
                 for group in groups:
                     keys = set.intersection(*(set(run_item["metrics"]) for run_item in group["runs"])) if group["runs"] else set()
@@ -1110,6 +1128,8 @@ class Handler(BaseHTTPRequestHandler):
                             "run_count": len(records),
                             "mean_of_run_means": sum(item["mean"] for item in records) / len(records),
                             "mean_of_run_rms": sum(item["rms"] for item in records) / len(records),
+                            "run_mean_dispersion": summarize_run_dispersion([item["mean"] for item in records]),
+                            "run_rms_dispersion": summarize_run_dispersion([item["rms"] for item in records]),
                             "min": min(item["min"] for item in records),
                             "max": max(item["max"] for item in records),
                         }
@@ -1165,7 +1185,7 @@ class Handler(BaseHTTPRequestHandler):
                     "steady_window_basis": "Steady-window summaries are calculated only for the explicitly user-selected interval; the application does not infer steady state automatically.",
                     "consistency_basis": "Checks model profile, simulation duration, output interval and excitation settings against the first baseline run. Fault and physical-parameter changes are treated as independent variables.",
                     "effect_basis": "Absolute delta = candidate group mean - baseline group mean. Percent change = delta / abs(baseline group mean) * 100; suppressed when baseline magnitude is <= 1e-12 in the channel's native unit.",
-                    "limitations": ["Scientific metrics use all saved rows in the original thermal_liquid_network.csv; visual display curves remain downsampled.", "The default analysis window is the common time overlap of all included Runs.", "Steady-window statistics are only calculated when a researcher explicitly supplies both steady_start and steady_end.", "Group summaries weight each Run equally, not each sample equally.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
+                    "limitations": ["Scientific metrics use all saved rows in the original thermal_liquid_network.csv; visual display curves remain downsampled.", "The default analysis window is the common time overlap of all included Runs.", "Steady-window statistics are only calculated when a researcher explicitly supplies both steady_start and steady_end.", "Group summaries weight each Run equally, not each sample equally.", "Run-to-run standard deviation, standard error and CV are descriptive dispersion only; they are not confidence intervals or inferential statistics.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
                 })
             except FileNotFoundError:
                 self.send_json({"error": "实验或运行结果不存在"}, 404)
