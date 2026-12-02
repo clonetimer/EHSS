@@ -156,7 +156,7 @@
 - 正式基线：main / EHSS C++ V0.5.0 / Workbench R1。
 - R1 Release：v0.5.0。
 - R2 开发分支：feat/workbench-ui-r2。
-- R2 只改工作台前端和必要的 UI 测试/文档；除非发现明确缺陷，不修改物理内核。
+- R2 改造范围包括工作台前端、支撑交互所必需的 Python 工作台 API、UI/E2E 测试和文档；不修改 C++ Thermal Liquid DAE 物理内核、C ABI 语义和既有数据集协议。
 
 ## 首轮实施范围
 
