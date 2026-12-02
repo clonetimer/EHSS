@@ -74,3 +74,6 @@ R2 产品验收任务和发布阻断项见 [WORKBENCH_R2_ACCEPTANCE_MATRIX.md](.
 ## 本地存储
 
 运行记录保存在 \`results/workbench/<run_id>/\`，包含原生仿真输出 CSV、摘要 JSON 和工作台运行元数据 JSON。该目录默认不提交到 Git。
+
+
+Windows R2 Preview packaging is validated by the dedicated `ehss-r2-windows-preview.yml` workflow; download only the extracted-package-tested artifact.
