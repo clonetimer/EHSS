@@ -39,7 +39,13 @@ def main() -> int:
                 output = server.stdout.read() if server.stdout else ""
                 raise RuntimeError(f"workbench server exited early:\n{output}")
             try:
-                saved_profile = request("/api/parameter-profiles", {
+                capabilities = request("/api/capabilities")
+                break
+            except (URLError, TimeoutError):
+                time.sleep(0.25)
+        assert capabilities is not None, "workbench server did not become ready"
+
+        saved_profile = request("/api/parameter-profiles", {
             "name": "E2E valve baseline", "model_profile": "simscape",
             "physical_parameters": {"0": 2.5e-8, "45": 12.5},
         }, method="POST")
@@ -57,14 +63,6 @@ def main() -> int:
             raise AssertionError("out-of-range physical parameter profile must be rejected")
         except HTTPError as error:
             assert error.code == 400
-        deleted_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"], method="DELETE")
-        assert deleted_profile["deleted"] == saved_profile["profile_id"]
-
-        capabilities = request("/api/capabilities")
-                break
-            except (URLError, TimeoutError):
-                time.sleep(0.25)
-        assert capabilities is not None, "workbench server did not become ready"
         device_registry = request("/api/device-registry")
         assert device_registry["schema_version"] == "ehss-workbench-device-registry/1.0"
         assert len(device_registry["components"]) == 8
@@ -73,12 +71,20 @@ def main() -> int:
         assert capabilities["ready"], capabilities.get("error")
         assert capabilities["engine"] == "EHSS C++ Thermal Liquid DAE"
         assert capabilities["fault_injection"] is True
+                assert len(capabilities["fault_types"]) == 14
+
         assert len(capabilities["fault_types"]) == 14
 
         result = request("/api/runs", {
             "profile": "simscape", "stop_time": 0.05, "output_dt": 0.005,
             "command_profile": "step", "command_start": 0.01,
+            "parameter_profile_id": saved_profile["profile_id"],
+            "physical_parameters": saved_profile["physical_parameters"],
         })
+        assert result["run"]["parameter_profile_id"] == saved_profile["profile_id"]
+        assert result["run"]["parameter_profile_name"] == saved_profile["name"]
+        deleted_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"], method="DELETE")
+        assert deleted_profile["deleted"] == saved_profile["profile_id"]
         run = result["run"]
         assert run["status"] == "completed"
         assert run["finite"] is True
