@@ -1,6 +1,6 @@
 # EHSS R2 Windows Preview
 
-Windows x64 preview package. Python 3.11 runtime is bundled; no CMake, Visual Studio, Git, or separately installed Python is required.
+Windows x64 preview package. Python 3.11.9 embeddable runtime and the MSVC x64 runtime are bundled; no CMake, Visual Studio, Git, or separately installed Python is required.
 
 1. Extract the complete ZIP to a writable local folder (avoid Program Files and network shares).
 2. Double-click Test.cmd to run the packaged smoke test.
