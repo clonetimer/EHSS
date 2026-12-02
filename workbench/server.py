@@ -1017,7 +1017,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not math.isfinite(reference_dt) or reference_dt <= 0:
                     raise ValueError("基准 Run 采样间隔无效")
                 time_axis_checks = []
-                source_cadences = []\n                source_max_steps = []
+                source_cadences = []
+                source_max_steps = []
                 for run_item in all_run_items:
                     run_id = run_item["run_id"]
                     times = run_metadata[run_id]["time"]
@@ -1025,7 +1026,8 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError(f"Run {run_id} 时间轴不足两个采样点")
                     steps = [right - left for left, right in zip(times, times[1:])]
                     cadence = sorted(steps)[len(steps) // 2]
-                    source_cadences.append(cadence)\n                    source_max_steps.append(max(steps))
+                    source_cadences.append(cadence)
+                    source_max_steps.append(max(steps))
                     tolerance = max(1e-9, abs(reference_dt) * 1e-5)
                     uniform = all(abs(step - cadence) <= max(1e-9, abs(cadence) * 1e-5) for step in steps)
                     same_cadence = abs(cadence - reference_dt) <= tolerance
