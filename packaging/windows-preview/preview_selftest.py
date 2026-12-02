@@ -4,6 +4,11 @@ from urllib.request import urlopen
 import json
 ROOT = Path(__file__).resolve().parent
 def main():
+    if sys.version_info < (3, 11):
+        raise RuntimeError("Bundled Python 3.11 or newer is required")
+    for required in ("workbench/server.py", "workbench/static/index.html", "schemas", "tests/test_workbench.py"):
+        if not (ROOT / required).exists():
+            raise RuntimeError("Package file missing: " + required)
     for name in ("ehss_tl_cli.exe", "ehss_dataset_cli.exe", "ehss.dll"):
         if not (ROOT / "build" / "bin" / name).is_file():
             raise RuntimeError("Missing native binary: " + name)
