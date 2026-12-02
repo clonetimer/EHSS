@@ -81,6 +81,28 @@ def main() -> int:
         })
         assert result["run"]["parameter_profile_id"] == saved_profile["profile_id"]
         assert result["run"]["parameter_profile_name"] == saved_profile["name"]
+        research = request("/api/experiments", {
+            "name": "E2E valve fault comparison",
+            "objective": "Verify component-level fault response against baseline.",
+        }, method="POST")
+        assert research["schema_version"] == "ehss-research-experiment/1.0"
+        assert len(research["groups"]) == 4
+        assigned = request("/api/experiments/" + research["experiment_id"] + "/runs", {
+            "run_id": run["run_id"], "group_id": "baseline",
+        }, method="POST")
+        assert run["run_id"] in assigned["group"]["run_ids"]
+        listed_experiments = request("/api/experiments")
+        assert any(item["experiment_id"] == research["experiment_id"] for item in listed_experiments["experiments"])
+        loaded_experiment = request("/api/experiments/" + research["experiment_id"])
+        assert loaded_experiment["groups"][0]["run_ids"] == [run["run_id"]]
+        try:
+            request("/api/experiments/" + research["experiment_id"] + "/runs", {
+                "run_id": "doesnotexist123", "group_id": "fault",
+            }, method="POST")
+            raise AssertionError("unknown run assignment must be rejected")
+        except HTTPError as error:
+            assert error.code == 404
+
         deleted_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"], method="DELETE")
         assert deleted_profile["deleted"] == saved_profile["profile_id"]
         run = result["run"]
@@ -272,6 +294,12 @@ def main() -> int:
         assert 'id="componentHistory"' in ui
         assert 'id="componentDatasets"' in ui
         assert 'id="modelParameterSearch"' in ui
+        assert 'data-tab="researchTab"' in ui
+        assert 'id="researchName"' in ui
+        assert 'id="createResearchExperiment"' in ui
+        assert 'id="assignResearchRuns"' in ui
+        assert 'api("/api/experiments"' in ui
+        assert 'api("/api/experiments/"+activeResearchExperimentId+"/runs"' in ui
         assert 'id="savedParameterProfiles"' in ui
         assert 'id="saveParameterProfile"' in ui
         assert 'id="loadParameterProfile"' in ui
