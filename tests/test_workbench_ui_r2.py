@@ -37,6 +37,7 @@ def main() -> int:
     assert 'id="componentParameters"' in html
     assert 'window.openModelParameterGroup=async function(groupId)' in html
     assert 'updateComponentTelemetry(snapshot)' in html
+    assert "Run 均值标准差" in html and "标准误" in html and "变异系数" in html
     server = (ROOT / "workbench" / "server.py").read_text(encoding="utf-8")
     assert 'PARAMETER_PROFILES = RUNS / "parameter_profiles"' in server
     assert 'if path == "/api/parameter-profiles":' in server
