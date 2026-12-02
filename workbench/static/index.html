@@ -925,7 +925,7 @@ $("refresh").onclick=refreshHistory;
    if(Math.abs(value-param.default)<1e-15)delete physicalParameters[param.id];else physicalParameters[param.id]=value;
    updateChanged();refreshParamSummary();
   });
-  reset.onclick=()=>{delete physicalParameters[param.id];input.value=fmtParam(param.default);input.setCustomValidity("");updateChanged();refreshParamSummary()};
+  reset.onclick=()=>{activeParameterProfileId=null;delete physicalParameters[param.id];input.value=fmtParam(param.default);input.setCustomValidity("");updateChanged();refreshParamSummary()};
   head.append(label,reset);field.append(head,meta,input);updateChanged();return field;
  }
  function changedCount(group){
@@ -1013,7 +1013,7 @@ $("refresh").onclick=refreshHistory;
  $("modelModalClose").onclick=closeModelModal;
  $("modelModalDone").onclick=closeModelModal;
  modelModal.addEventListener("click",event=>{if(event.target===modelModal)closeModelModal()});
- modelProfileSelect.onchange=()=>loadModelParameters(modelProfileSelect.value);
+ modelProfileSelect.onchange=()=>{activeParameterProfileId=null;loadModelParameters(modelProfileSelect.value)};
  async function refreshSavedParameterProfiles(selectId=""){
   const select=$("savedParameterProfiles");
   try{
