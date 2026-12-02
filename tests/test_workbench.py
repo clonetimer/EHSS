@@ -180,8 +180,8 @@ def main() -> int:
         assert abs(measured - true_position) > 1e-4, (measured, true_position)
         ui = (ROOT / "workbench" / "static" / "index.html").read_text(encoding="utf-8")
         assert 'data-tab="deviceTab"' in ui
-        assert 'data-tab="liveTab"' in ui
-        assert 'data-tab="simulationTab"' in ui
+        assert 'id="configStageLive"' in ui
+        assert 'sim.id="simulationTab"' in ui
         assert 'data-tab="historyTab"' in ui
         assert 'data-tab="datasetTab"' in ui
         assert 'id="liveStart"' in ui and '$("liveStart").onclick' in ui
@@ -192,16 +192,16 @@ def main() -> int:
         assert 'button.dataset.configTab=group.id' in ui
         assert 'button.dataset.resultTab=id' in ui
         assert 'button.dataset.datasetTab=id' in ui
-        assert 'document.querySelector(\'[data-config-tab="model"]\').click()' in ui
+        assert 'openModal("model","配置仿真参数")' in ui
         assert 'document.querySelector(\'[data-result-tab="charts"]\').click()' in ui
         assert 'document.querySelector(\'[data-dataset-tab="browse"]\').click()' in ui
-        assert 'document.querySelector(\'[data-tab="simulationTab"]\').click();document.querySelector(\'[data-result-tab="charts"]\').click();render(data)' in ui
+        assert 'window.openRunResult=function(data)' in ui and 'render(data);showResult();' in ui
         assert 'browse.onclick=()=>{document.querySelector(\'[data-tab="datasetTab"]\').click();document.querySelector(\'[data-dataset-tab="browse"]\').click();openDatasetExplorer(job.dataset_id)}' in ui
         assert 'html,body{height:100%;overflow:hidden}' in ui
         assert 'main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0' in ui
         assert '.tab-panel{display:none;height:100%;min-height:0;overflow:auto' in ui
         assert '#deviceTab .device-panel{height:auto;flex:1 1 0;min-height:0}' in ui
-        assert '#liveTab{overflow:hidden}' in ui
+        assert '.live-embed .live-workspace{height:auto' in ui
         assert '.config-tab-content{flex:1 1 auto;min-height:0;overflow:auto' in ui
         assert 'id="hydraulicSchematic"' in ui
         assert 'id="pistonGroup"' in ui
