@@ -1017,7 +1017,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not math.isfinite(reference_dt) or reference_dt <= 0:
                     raise ValueError("基准 Run 采样间隔无效")
                 time_axis_checks = []
-                source_cadences = []
+                source_cadences = []\n                source_max_steps = []
                 for run_item in all_run_items:
                     run_id = run_item["run_id"]
                     times = run_metadata[run_id]["time"]
@@ -1025,7 +1025,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError(f"Run {run_id} 时间轴不足两个采样点")
                     steps = [right - left for left, right in zip(times, times[1:])]
                     cadence = sorted(steps)[len(steps) // 2]
-                    source_cadences.append(cadence)
+                    source_cadences.append(cadence)\n                    source_max_steps.append(max(steps))
                     tolerance = max(1e-9, abs(reference_dt) * 1e-5)
                     uniform = all(abs(step - cadence) <= max(1e-9, abs(cadence) * 1e-5) for step in steps)
                     same_cadence = abs(cadence - reference_dt) <= tolerance
@@ -1064,7 +1064,7 @@ class Handler(BaseHTTPRequestHandler):
                         "如需比较，请显式提供 resample_dt，系统不会自动重采样"
                     )
                 if requested_resample_dt is not None:
-                    max_source_dt = max(source_cadences)
+                    max_source_dt = max(source_max_steps)
                     if requested_resample_dt < max_source_dt - max(1e-9, max_source_dt * 1e-5):
                         raise ValueError("resample_dt 不得小于最粗源采样间隔；当前仅支持不升采样的线性重采样")
                     target_count = int(math.floor((analysis_end - analysis_start) / requested_resample_dt + 1e-10)) + 1
@@ -1313,7 +1313,7 @@ class Handler(BaseHTTPRequestHandler):
                         "runs": time_axis_checks,
                         "resampling": resampling_info,
                     },
-                    "comparison_basis": "Metrics are calculated from every row in the original thermal_liquid_network.csv inside the explicitly requested or default common-overlap analysis window. Display charts remain downsampled. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values.",
+                    "comparison_basis": ("Metrics use every original CSV sample when source grids are compatible; when explicit resampling is requested, metrics use the declared piecewise-linear common grid. Display charts remain downsampled. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values."),
                     "steady_window_basis": "Steady-window summaries are calculated only for the explicitly user-selected interval; the application does not infer steady state automatically.",
                     "consistency_basis": "Checks model profile, simulation duration, output interval and excitation settings against the first baseline run. Fault and physical-parameter changes are treated as independent variables.",
                     "effect_basis": "Absolute delta = candidate group mean - baseline group mean. Percent change = delta / abs(baseline group mean) * 100; suppressed when baseline magnitude is <= 1e-12 in the channel's native unit.",
