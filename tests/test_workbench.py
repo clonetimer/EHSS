@@ -100,6 +100,8 @@ def main() -> int:
             "run_id": run["run_id"], "group_id": "baseline",
         }, method="POST")
         assert run["run_id"] in assigned["group"]["run_ids"]
+        deleted_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"], method="DELETE")
+        assert deleted_profile["deleted"] == saved_profile["profile_id"]
         replicate_result = request("/api/runs/" + run["run_id"] + "/replay", {}, method="POST")
         replicate_run = replicate_result["run"]
         assert replicate_run["replayed_from_run_id"] == run["run_id"]
@@ -212,8 +214,6 @@ def main() -> int:
             assert error.code == 400
             assert "不得小于最粗源采样间隔" in error.read().decode("utf-8", "replace")
 
-        deleted_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"], method="DELETE")
-        assert deleted_profile["deleted"] == saved_profile["profile_id"]
         run = result["run"]
         assert run["status"] == "completed"
         assert run["finite"] is True
