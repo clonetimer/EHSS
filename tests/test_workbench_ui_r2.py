@@ -61,6 +61,7 @@ def main() -> int:
     assert "Preserve report access for R1 Runs" in server
     assert "configure_native_dll_search(Handler.build_dir)" in server
     assert "os.add_dll_directory" in server
+    assert 'sys.path.insert(0, str(Path(__file__).resolve().parent))' in server
     assert '("原始 CSV SHA-256", manifest.get("artifacts", {}).get("thermal_liquid_network.csv", {}).get("sha256"))' in server
     assert ".tab-panel.active{display:block}" in html
     assert "#deviceTab.active{display:flex" in html
