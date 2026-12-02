@@ -889,6 +889,7 @@ $("refresh").onclick=refreshHistory;
  const modelProfileSelect=$("modelProfileSelect");
  let modelOpened=false,modelData=null;
  const physicalParameters={}; // id -> value，仅保存与档案默认值不同的项
+ let activeParameterProfileId=null;
  function fmtParam(value){
   if(value===0)return "0";
   const abs=Math.abs(value);
@@ -914,6 +915,7 @@ $("refresh").onclick=refreshHistory;
    field.classList.toggle("changed",changed);reset.disabled=!changed;
   };
   input.addEventListener("input",()=>{
+   activeParameterProfileId=null;
    const value=Number(input.value);
    if(input.value===""||!Number.isFinite(value)){delete physicalParameters[param.id];updateChanged();refreshParamSummary();return}
    if((param.minimum!==null&&value<param.minimum)||(param.maximum!==null&&value>param.maximum)){
@@ -1038,6 +1040,7 @@ $("refresh").onclick=refreshHistory;
   try{
    const saved=await api("/api/parameter-profiles",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({name,model_profile:modelProfileSelect.value,physical_parameters:Object.assign({},physicalParameters)})});
+   activeParameterProfileId=saved.profile_id;
    await refreshSavedParameterProfiles(saved.profile_id);
    modelMsg.textContent="配置档案已保存："+saved.name+"（"+saved.parameter_count+" 项覆盖）";
   }catch(error){modelMsg.textContent="保存配置失败："+error.message}
@@ -1048,6 +1051,7 @@ $("refresh").onclick=refreshHistory;
    const saved=await api("/api/parameter-profiles/"+encodeURIComponent(id));
    modelProfileSelect.value=saved.model_profile;
    await loadModelParameters(saved.model_profile);
+   activeParameterProfileId=saved.profile_id;
    Object.keys(physicalParameters).forEach(key=>delete physicalParameters[key]);
    Object.entries(saved.physical_parameters||{}).forEach(([key,value])=>{physicalParameters[key]=value});
    renderModelParameters(modelData);
@@ -1063,6 +1067,7 @@ $("refresh").onclick=refreshHistory;
  refreshSavedParameterProfiles();
  $("modelModalReset").onclick=()=>{
   for(const key of Object.keys(physicalParameters))delete physicalParameters[key];
+  activeParameterProfileId=null;
   if(modelData)renderModelParameters(modelData);
   modelMsg.textContent="已恢复档案默认值";
  };
@@ -1072,6 +1077,7 @@ $("refresh").onclick=refreshHistory;
   if(url==="/api/runs"&&options&&options.body){
    const body=JSON.parse(options.body);
    body.physical_parameters=Object.assign({},physicalParameters);
+   body.parameter_profile_id=activeParameterProfileId;
    options.body=JSON.stringify(body);
   }
   return originalApi(url,options);
