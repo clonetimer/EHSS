@@ -741,6 +741,14 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, json.JSONDecodeError) as exc:
                 self.send_json({"error": str(exc)}, 500)
             return
+        if path == "/api/device-registry":
+            registry_path = Path(__file__).resolve().parent / "device_registry.json"
+            try:
+                registry = json.loads(registry_path.read_text(encoding="utf-8"))
+                self.send_json(registry)
+            except (OSError, json.JSONDecodeError) as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
         if path == "/api/live/state":
             with LIVE_LOCK:
                 state = dict(LIVE_STATE)
