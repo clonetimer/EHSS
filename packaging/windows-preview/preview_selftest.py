@@ -5,7 +5,7 @@ import json
 ROOT = Path(__file__).resolve().parent
 def main():
     for name in ("ehss_tl_cli.exe", "ehss_dataset_cli.exe", "ehss.dll"):
-        if not (ROOT / "build" / name).is_file():
+        if not (ROOT / "build" / "bin" / name).is_file():
             raise RuntimeError("Missing native binary: " + name)
     if "--launch" not in sys.argv:
         return subprocess.call([sys.executable, str(ROOT / "tests/test_workbench.py")], cwd=ROOT)
