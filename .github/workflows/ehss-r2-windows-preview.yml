@@ -49,8 +49,8 @@ jobs:
           Copy-Item tests/test_workbench.py (Join-Path $stage 'tests/test_workbench.py')
           Copy-Item packaging/windows-preview/* $stage -Recurse
           Copy-Item docs/WORKBENCH_R2_ACCEPTANCE_MATRIX.md (Join-Path $stage 'TEST_CHECKLIST.md')
-          $pyZip = Join-Path $env:RUNNER_TEMP 'python-3.11.14-embed-amd64.zip'
-          Invoke-WebRequest 'https://www.python.org/ftp/python/3.11.14/python-3.11.14-embed-amd64.zip' -OutFile $pyZip
+          $pyZip = Join-Path $env:RUNNER_TEMP 'python-3.11.9-embed-amd64.zip'
+          Invoke-WebRequest 'https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip' -OutFile $pyZip
           $pyDir = Join-Path $stage 'runtime/python'
           New-Item -ItemType Directory -Force $pyDir | Out-Null
           Expand-Archive $pyZip $pyDir -Force
@@ -72,7 +72,7 @@ jobs:
             Copy-Item $dll.FullName $pyDir
             Copy-Item $dll.FullName (Join-Path $stage 'build/bin')
           }
-          $version = @{ commit=$env:GITHUB_SHA; run_id=$env:GITHUB_RUN_ID; platform='windows-x64'; python='3.11.14-embedded' }
+          $version = @{ commit=$env:GITHUB_SHA; run_id=$env:GITHUB_RUN_ID; platform='windows-x64'; python='3.11.9-embedded' }
           $version | ConvertTo-Json | Set-Content (Join-Path $stage 'VERSION.json') -Encoding utf8
           $out = Join-Path $PWD 'preview/EHSS-R2-Windows-x64.zip'
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $out -Force
