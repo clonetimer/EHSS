@@ -953,21 +953,8 @@ class Handler(BaseHTTPRequestHandler):
                             run_path = RUNS / run_id / "run.json"
                             run_meta = json.loads(run_path.read_text(encoding="utf-8"))
                             result = load_run(RUNS / run_id)
-                            metrics = {}
-                            for key, channel in result["series"].items():
-                                values = [value for value in channel["values"] if value is not None and math.isfinite(value)]
-                                if not values:
-                                    continue
-                                metrics[key] = {
-                                    "label": channel["label"], "unit": channel["unit"],
-                                    "min": min(values), "max": max(values),
-                                    "mean": sum(values) / len(values),
-                                    "rms": math.sqrt(sum(value * value for value in values) / len(values)),
-                                    "last": values[-1], "sample_count": len(values),
-                                }
                             run_metadata[run_id] = {
-                                "run": run_meta, "metrics": metrics,
-                                "time": result["time"], "series": result["series"],
+                                "run": run_meta, "time": result["time"], "series": result["series"],
                             }
                         item = run_metadata[run_id]
                         run = item["run"]
@@ -978,6 +965,74 @@ class Handler(BaseHTTPRequestHandler):
                             "sample_count": run.get("sample_count"), "metrics": item["metrics"],
                         })
                     groups.append({"id": group.get("id"), "label": group.get("label"), "runs": group_runs})
+                # Select a shared analysis interval from the overlap of all included runs.
+                query = parse_qs(parsed.query)
+                def optional_time(name):
+                    raw = query.get(name, [None])[0]
+                    if raw in (None, ""):
+                        return None
+                    value = float(raw)
+                    if not math.isfinite(value):
+                        raise ValueError(f"{name} 必须是有限数值")
+                    return value
+                requested_start = optional_time("start_time")
+                requested_end = optional_time("end_time")
+                steady_start = optional_time("steady_start")
+                steady_end = optional_time("steady_end")
+                all_run_items = [item for group in groups for item in group["runs"]]
+                all_times = [run_metadata[item["run_id"]]["time"] for item in all_run_items]
+                if not all_times:
+                    raise ValueError("实验中没有可分析的 Run")
+                overlap_start = max(times[0] for times in all_times if times)
+                overlap_end = min(times[-1] for times in all_times if times)
+                analysis_start = overlap_start if requested_start is None else requested_start
+                analysis_end = overlap_end if requested_end is None else requested_end
+                if analysis_start < overlap_start - 1e-9 or analysis_end > overlap_end + 1e-9 or analysis_end <= analysis_start:
+                    raise ValueError(f"分析时间窗必须位于所有 Run 的共同时间范围 [{overlap_start}, {overlap_end}] 内")
+                if (steady_start is None) != (steady_end is None):
+                    raise ValueError("稳态窗口必须同时提供开始和结束时间")
+                if steady_start is not None and (steady_start < analysis_start or steady_end > analysis_end or steady_end <= steady_start):
+                    raise ValueError("稳态窗口必须位于分析时间窗内部")
+                analysis_window = {"start_time": analysis_start, "end_time": analysis_end}
+                steady_window = None if steady_start is None else {"start_time": steady_start, "end_time": steady_end}
+                for group in groups:
+                    for run_item in group["runs"]:
+                        cached = run_metadata[run_item["run_id"]]
+                        times = cached["time"]
+                        indices = [index for index, value in enumerate(times) if analysis_start - 1e-9 <= value <= analysis_end + 1e-9]
+                        if len(indices) < 2:
+                            raise ValueError(f"Run {run_item['run_id']} 在分析时间窗内不足两个采样点")
+                        def summarize_window(window_indices):
+                            summary = {}
+                            for key, channel in cached["series"].items():
+                                values = [channel["values"][index] for index in window_indices
+                                          if index < len(channel["values"]) and channel["values"][index] is not None
+                                          and math.isfinite(channel["values"][index])]
+                                if not values:
+                                    continue
+                                summary[key] = {
+                                    "label": channel["label"], "unit": channel["unit"],
+                                    "min": min(values), "max": max(values),
+                                    "mean": sum(values) / len(values),
+                                    "rms": math.sqrt(sum(value * value for value in values) / len(values)),
+                                    "last": values[-1], "sample_count": len(values),
+                                }
+                            return summary
+                        cached["metrics"] = summarize_window(indices)
+                        cached["analysis_sample_count"] = len(indices)
+                        if steady_window:
+                            steady_indices = [index for index in indices if steady_start - 1e-9 <= times[index] <= steady_end + 1e-9]
+                            if len(steady_indices) < 2:
+                                raise ValueError(f"Run {run_item['run_id']} 在稳态窗口内不足两个采样点")
+                            cached["steady_metrics"] = summarize_window(steady_indices)
+                            cached["steady_sample_count"] = len(steady_indices)
+                        else:
+                            cached["steady_metrics"] = {}
+                            cached["steady_sample_count"] = 0
+                        run_item["metrics"] = cached["metrics"]
+                        run_item["steady_metrics"] = cached["steady_metrics"]
+                        run_item["analysis_sample_count"] = cached["analysis_sample_count"]
+                        run_item["steady_sample_count"] = cached["steady_sample_count"]
                 baseline_runs = next((group["runs"] for group in groups if group["id"] == "baseline"), [])
                 reference = run_metadata[baseline_runs[0]["run_id"]]["run"] if baseline_runs else None
                 consistency = []
@@ -1066,10 +1121,12 @@ class Handler(BaseHTTPRequestHandler):
                     "group_summaries": group_summaries, "consistency": consistency,
                     "parameter_differences": parameter_differences,
                     "effects_vs_baseline": effects,
-                    "comparison_basis": "Each run's saved, downsampled workbench series. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values.",
+                    "analysis_window": analysis_window,
+                    "steady_window": steady_window,
+                    "comparison_basis": "Metrics are calculated only inside the explicitly requested or default common-overlap analysis window, using saved downsampled workbench series. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values.",
                     "consistency_basis": "Checks model profile, simulation duration, output interval and excitation settings against the first baseline run. Fault and physical-parameter changes are treated as independent variables.",
                     "effect_basis": "Absolute delta = candidate group mean - baseline group mean. Percent change = delta / abs(baseline group mean) * 100; suppressed when baseline magnitude is <= 1e-12 in the channel's native unit.",
-                    "limitations": ["Metrics use downsampled display series, not full-rate raw CSV.", "Group summaries weight each Run equally, not each sample equally.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
+                    "limitations": ["Metrics use downsampled display series, not full-rate raw CSV.", "The default analysis window is the common time overlap of all included Runs.", "Steady-window statistics are only calculated when a researcher explicitly supplies both steady_start and steady_end.", "Group summaries weight each Run equally, not each sample equally.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
                 })
             except FileNotFoundError:
                 self.send_json({"error": "实验或运行结果不存在"}, 404)
