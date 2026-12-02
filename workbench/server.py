@@ -994,10 +994,18 @@ class Handler(BaseHTTPRequestHandler):
                         item = run_metadata[run_id]
                         run = item["run"]
                         group_runs.append({
-                            "run_id": run_id, "profile_name": run.get("profile_name"),
-                            "fault_name": run.get("fault_name"), "parameter_profile_name": run.get("parameter_profile_name"),
+                            "run_id": run_id, "created_at": run.get("created_at"),
+                            "profile_name": run.get("profile_name"),
+                            "fault_name": run.get("fault_name"), "fault_type": run.get("fault_type"),
+                            "fault_severity": run.get("fault_severity"),
+                            "parameter_profile_id": run.get("parameter_profile_id"),
+                            "parameter_profile_name": run.get("parameter_profile_name"),
+                            "physical_parameters": run.get("physical_parameters", {}),
+                            "command_seed": run.get("command_seed"),
                             "stop_time": run.get("stop_time"), "output_dt": run.get("output_dt"),
                             "sample_count": run.get("sample_count"),
+                            "configuration_sha256": run.get("configuration_sha256"),
+                            "reproducibility_manifest_sha256": run.get("reproducibility_manifest_sha256"),
                             "analysis_sample_count_source": "thermal_liquid_network.csv",
                         })
                     groups.append({"id": group.get("id"), "label": group.get("label"), "runs": group_runs})
