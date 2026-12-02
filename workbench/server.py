@@ -741,6 +741,78 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, json.JSONDecodeError) as exc:
                 self.send_json({"error": str(exc)}, 500)
             return
+        if path.startswith("/api/components/") and path.endswith("/datasets"):
+            parts = path.strip("/").split("/")
+            component_id = parts[2] if len(parts) == 4 else ""
+            registry_path = Path(__file__).resolve().parent / "device_registry.json"
+            try:
+                registry = json.loads(registry_path.read_text(encoding="utf-8"))
+                component = next((item for item in registry["components"] if item["id"] == component_id), None)
+                if component is None:
+                    self.send_json({"error": "未知设备部件"}, 404)
+                    return
+                target_components = {
+                    "directional_valve": "valve", "valve_spool_sensor": "valve",
+                    "actuator": "cylinder", "relief_valve": "relief",
+                    "supply_filter": "filter", "supply_accumulator": "accumulator",
+                    "supply_pump": "pump", "pump_motor": "pump", "pump_regulator": "pump",
+                    "supply_pipe": "reservoir", "return_pipe": "reservoir",
+                    "a_pipe": "reservoir", "b_pipe": "reservoir", "fluid": "reservoir",
+                    "position_sensor": "sensors", "velocity_sensor": "sensors",
+                    "pressure_a_sensor": "sensors", "pressure_b_sensor": "sensors",
+                    "temperature_a_sensor": "sensors", "temperature_b_sensor": "sensors",
+                    "supply_pressure_sensor": "sensors", "supply_flow_sensor": "sensors",
+                    "valve_current_sensor": "sensors", "pump_speed_sensor": "sensors",
+                }
+                related = []
+                for job_path in sorted(DATASETS.glob("*/job.json"), key=lambda item: item.stat().st_mtime, reverse=True):
+                    try:
+                        job = json.loads(job_path.read_text(encoding="utf-8"))
+                        if job.get("status") != "completed":
+                            continue
+                        dataset_root = job_path.parent / "dataset"
+                        index_path = dataset_root / "scenario_index.csv"
+                        if not index_path.is_file():
+                            continue
+                        with index_path.open("r", encoding="utf-8", newline="") as stream:
+                            scenarios = list(csv.DictReader(stream))
+                        for row in scenarios:
+                            scenario_id = row.get("scenario_id", "")
+                            if not scenario_id or not scenario_id.replace("_", "").isalnum():
+                                continue
+                            metadata_path = dataset_root / "scenarios" / scenario_id / "metadata.json"
+                            try:
+                                metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                            except (OSError, json.JSONDecodeError):
+                                continue
+                            matched_faults = [
+                                fault for fault in metadata.get("faults", [])
+                                if target_components.get(fault.get("target")) == component_id
+                            ]
+                            if not matched_faults:
+                                continue
+                            related.append({
+                                "dataset_id": job.get("dataset_id"), "dataset_name": job.get("name"),
+                                "scenario_id": scenario_id, "split": metadata.get("split"),
+                                "task_id": metadata.get("task_id"), "experiment_id": metadata.get("experiment_id"),
+                                "sample_count": metadata.get("sample_count"),
+                                "faults": matched_faults,
+                            })
+                            if len(related) >= 50:
+                                break
+                    except (OSError, csv.Error, json.JSONDecodeError):
+                        continue
+                    if len(related) >= 50:
+                        break
+                self.send_json({
+                    "component": component, "related_scenarios": related,
+                    "scenario_count": len(related),
+                    "status_label": "找到关联故障场景" if related else "暂无关联故障场景",
+                    "scope": "仅按数据集场景 metadata.faults[].target 精确关联；正常场景不计入故障场景。",
+                })
+            except (OSError, json.JSONDecodeError, KeyError) as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
         if path.startswith("/api/components/") and path.endswith("/experiments"):
             parts = path.strip("/").split("/")
             component_id = parts[2] if len(parts) == 4 else ""
