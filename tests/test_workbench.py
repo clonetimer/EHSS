@@ -142,7 +142,8 @@ def main() -> int:
         assert "position" in baseline_summary["channels"]
         assert "mean_of_run_means" in baseline_summary["channels"]["position"]
         assert baseline_summary["channels"]["position"]["run_count"] == 2
-        assert baseline_summary["channels"]["position"]["run_mean_dispersion"]["standard_error"] is not None\n        assert baseline_summary["channels"]["position"]["run_mean_dispersion"]["dispersion_status"] == "descriptive"
+        assert baseline_summary["channels"]["position"]["run_mean_dispersion"]["standard_error"] is not None
+        assert baseline_summary["channels"]["position"]["run_mean_dispersion"]["dispersion_status"] == "descriptive"
         assert "parameter_differences" in analysis and "effects_vs_baseline" in analysis
         fault_delta = next(item for item in analysis["parameter_differences"] if item["run_id"] == fault_run["run_id"])
         assert fault_delta["fault_changed"] is True
