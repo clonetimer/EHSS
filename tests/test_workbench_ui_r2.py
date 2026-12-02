@@ -33,6 +33,12 @@ def main() -> int:
         assert token in html, f"missing design token or accessibility rule: {token}"
 
     assert "<main id=\"main\">" in html
+    assert 'id="componentTelemetry"' in html
+    assert 'id="componentParameters"' in html
+    assert 'window.openModelParameterGroup=async function(groupId)' in html
+    assert 'updateComponentTelemetry(snapshot)' in html
+    server = (ROOT / "workbench" / "server.py").read_text(encoding="utf-8")
+    assert 'if path == "/api/device-registry":' in server
     assert ".tab-panel.active{display:block}" in html
     assert "#deviceTab.active{display:flex" in html
     assert "#deviceTab{display:flex" not in html
