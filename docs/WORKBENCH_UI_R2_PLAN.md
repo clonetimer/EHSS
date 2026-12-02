@@ -140,6 +140,7 @@
 - E2E 使用保存参数档案的源 Run 执行重跑，检查来源 Run 追溯、物理参数配置恢复、复现清单有效性及原始 CSV SHA-256 一致。
 - 重跑前重新验证源 Run 清单、配置哈希和原始结果文件哈希；源结果被篡改或清单不匹配时拒绝重跑。E2E 覆盖篡改拒绝及恢复后重跑成功。
 - 一键重跑证明的是同一平台/同一构建条件下的配置回放；跨操作系统、编译器或硬件的 bitwise 一致性仍需独立验证。
+- Ubuntu / Windows Release、CTest、Python、UI R2 契约与 Workbench E2E：PASS（CI #46880420045）。
 
 ### R2-E：产品化综合验收
 - Windows PowerShell 5.1 与 Linux 启动、安装路径和依赖检查。
