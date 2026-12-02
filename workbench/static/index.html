@@ -976,11 +976,14 @@ async function analyzeResearchExperiment(){
    const count=document.createElement("span");count.className="muted";count.textContent=group.run_count+" 次运行";
    heading.append(label,count);root.appendChild(heading);
    const metricTable=document.createElement("table");metricTable.className="analysis-table";
-   metricTable.innerHTML="<thead><tr><th>物理量</th><th>单位</th><th>组内 Run 均值的平均</th><th>Run RMS 的平均</th><th>组内最小值</th><th>组内最大值</th></tr></thead>";
+   metricTable.innerHTML="<thead><tr><th>物理量</th><th>单位</th><th>Run 均值平均</th><th>Run 均值标准差</th><th>标准误</th><th>变异系数</th><th>Run RMS 平均</th><th>组内最小值</th><th>组内最大值</th></tr></thead>";
    const body=document.createElement("tbody");
    Object.values(group.channels).forEach(metric=>{
     const row=document.createElement("tr");
-    [metric.label,metric.unit,fmt(metric.mean_of_run_means),fmt(metric.mean_of_run_rms),fmt(metric.min),fmt(metric.max)].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+    const spread=metric.run_mean_dispersion||{};
+    const cv=spread.cv_percent===null||spread.cv_percent===undefined?"—":fmt(spread.cv_percent)+"%";
+    const values=[metric.label,metric.unit,fmt(metric.mean_of_run_means),spread.sample_stddev===null||spread.sample_stddev===undefined?"—":fmt(spread.sample_stddev),spread.standard_error===null||spread.standard_error===undefined?"—":fmt(spread.standard_error),cv,fmt(metric.mean_of_run_rms),fmt(metric.min),fmt(metric.max)];
+    values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
     body.appendChild(row);
    });
    metricTable.appendChild(body);const metricWrap=document.createElement("div");metricWrap.className="analysis-table-wrap";metricWrap.appendChild(metricTable);root.appendChild(metricWrap);
@@ -993,11 +996,13 @@ async function analyzeResearchExperiment(){
     const count=document.createElement("span");count.className="muted";count.textContent=group.run_count+" 次运行";
     heading.append(label,count);root.appendChild(heading);
     const table=document.createElement("table");table.className="analysis-table";
-    table.innerHTML="<thead><tr><th>物理量</th><th>单位</th><th>稳态均值</th><th>稳态 RMS</th><th>最小值</th><th>最大值</th></tr></thead>";
+    table.innerHTML="<thead><tr><th>物理量</th><th>单位</th><th>稳态 Run 均值</th><th>Run 均值标准差</th><th>标准误</th><th>变异系数</th><th>稳态 RMS</th><th>最小值</th><th>最大值</th></tr></thead>";
     const body=document.createElement("tbody");
     Object.values(group.channels).forEach(metric=>{
      const row=document.createElement("tr");
-     [metric.label,metric.unit,fmt(metric.mean_of_run_means),fmt(metric.mean_of_run_rms),fmt(metric.min),fmt(metric.max)].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+     const spread=metric.run_mean_dispersion||{};
+     const cv=spread.cv_percent===null||spread.cv_percent===undefined?"—":fmt(spread.cv_percent)+"%";
+     [metric.label,metric.unit,fmt(metric.mean_of_run_means),spread.sample_stddev===null||spread.sample_stddev===undefined?"—":fmt(spread.sample_stddev),spread.standard_error===null||spread.standard_error===undefined?"—":fmt(spread.standard_error),cv,fmt(metric.mean_of_run_rms),fmt(metric.min),fmt(metric.max)].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
      body.appendChild(row);
     });
     table.appendChild(body);const wrap=document.createElement("div");wrap.className="analysis-table-wrap";wrap.appendChild(table);root.appendChild(wrap);
