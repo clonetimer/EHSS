@@ -982,7 +982,8 @@ class Handler(BaseHTTPRequestHandler):
                             "run_id": run_id, "profile_name": run.get("profile_name"),
                             "fault_name": run.get("fault_name"), "parameter_profile_name": run.get("parameter_profile_name"),
                             "stop_time": run.get("stop_time"), "output_dt": run.get("output_dt"),
-                            "sample_count": run.get("sample_count"),\n                            "analysis_sample_count_source": "thermal_liquid_network.csv",
+                            "sample_count": run.get("sample_count"),
+                            "analysis_sample_count_source": "thermal_liquid_network.csv",
                         })
                     groups.append({"id": group.get("id"), "label": group.get("label"), "runs": group_runs})
                 # Select a shared analysis interval from the overlap of all included runs.
