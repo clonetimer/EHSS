@@ -2144,6 +2144,18 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
                 RUNNING = False
 
 
+DLL_DIRECTORY_HANDLES = []
+
+
+def configure_native_dll_search(build_dir: Path) -> None:
+    """Keep Windows DLL search handles alive for the selected native build layout."""
+    if os.name != "nt" or not hasattr(os, "add_dll_directory"):
+        return
+    for candidate in (build_dir, build_dir / "Release", build_dir / "bin"):
+        if candidate.is_dir():
+            DLL_DIRECTORY_HANDLES.append(os.add_dll_directory(str(candidate.resolve())))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="EHSS local visual simulation workbench")
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build-release")
@@ -2151,6 +2163,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     Handler.build_dir = args.build_dir.resolve()
+    configure_native_dll_search(Handler.build_dir)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"EHSS Workbench: http://{args.host}:{args.port}")
     print(f"Build directory: {Handler.build_dir}")
