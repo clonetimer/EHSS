@@ -1,0 +1,147 @@
+{
+  "schema_version": "ehss-workbench-device-registry/1.0",
+  "description": "R2 设备部件注册表。参数组来自 workbench/parameters.py；遥测字段仅登记已有 C ABI 连续会话快照字段，未确认的字段留空。",
+  "subsystems": [
+    {
+      "id": "actuation",
+      "label": "执行机构"
+    },
+    {
+      "id": "power",
+      "label": "液压动力"
+    },
+    {
+      "id": "control",
+      "label": "伺服控制"
+    },
+    {
+      "id": "sensing",
+      "label": "传感测量"
+    },
+    {
+      "id": "fluid",
+      "label": "管路与油液"
+    }
+  ],
+  "components": [
+    {
+      "id": "pump",
+      "label": "泵站与电机",
+      "subsystem": "power",
+      "svg_selector": "[data-component='pump']",
+      "parameter_group": "pump",
+      "telemetry": [
+        "pump_speed",
+        "pump_pressure"
+      ],
+      "actions": [
+        "select",
+        "show_details"
+      ]
+    },
+    {
+      "id": "filter",
+      "label": "供油过滤器",
+      "subsystem": "power",
+      "svg_selector": "[data-component='filter']",
+      "parameter_group": "filter",
+      "telemetry": [
+        "supply_pressure",
+        "flow_supply"
+      ],
+      "actions": [
+        "select",
+        "show_details"
+      ]
+    },
+    {
+      "id": "valve",
+      "label": "伺服阀组",
+      "subsystem": "control",
+      "svg_selector": "[data-component='valve']",
+      "parameter_group": "valve",
+      "telemetry": [
+        "spool",
+        "coil_current"
+      ],
+      "actions": [
+        "select",
+        "show_details"
+      ]
+    },
+    {
+      "id": "cylinder",
+      "label": "液压作动器",
+      "subsystem": "actuation",
+      "svg_selector": "[data-component='cylinder']",
+      "parameter_group": "cylinder",
+      "telemetry": [
+        "position",
+        "velocity",
+        "pressure_a",
+        "pressure_b"
+      ],
+      "actions": [
+        "select",
+        "show_details"
+      ]
+    },
+    {
+      "id": "accumulator",
+      "label": "蓄能器",
+      "subsystem": "power",
+      "svg_selector": "[data-component='accumulator']",
+      "parameter_group": "accumulator",
+      "telemetry": [],
+      "actions": [
+        "select",
+        "show_details"
+      ]
+    },
+    {
+      "id": "relief",
+      "label": "溢流阀与补油",
+      "subsystem": "power",
+      "svg_selector": "[data-component='relief']",
+      "parameter_group": "relief",
+      "telemetry": [
+        "supply_pressure"
+      ],
+      "actions": [
+        "select",
+        "show_details"
+      ]
+    },
+    {
+      "id": "sensors",
+      "label": "传感测量",
+      "subsystem": "sensing",
+      "svg_selector": "[data-component='sensors']",
+      "parameter_group": null,
+      "telemetry": [
+        "position",
+        "velocity",
+        "pressure_a",
+        "pressure_b"
+      ],
+      "actions": [
+        "select",
+        "show_details"
+      ]
+    },
+    {
+      "id": "reservoir",
+      "label": "油箱与回油",
+      "subsystem": "fluid",
+      "svg_selector": "[data-component='reservoir']",
+      "parameter_group": "reservoir",
+      "telemetry": [
+        "flow_supply"
+      ],
+      "actions": [
+        "select",
+        "show_details"
+      ]
+    }
+  ]
+}
