@@ -1095,7 +1095,7 @@ $("refreshDatasets").onclick=refreshDatasets;
 let explorerData=null;
 let explorerMetaBase="";
 let explorerRequest=0;
-async async function openDatasetExplorer(datasetId,scenarioId=null){
+async function openDatasetExplorer(datasetId,scenarioId=null){
  $("explorerDataset").value=datasetId;
  await loadExplorerScenarios(scenarioId);
  document.getElementById("datasetExplorer").scrollIntoView({behavior:"smooth",block:"start"});
