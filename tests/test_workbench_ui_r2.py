@@ -44,6 +44,7 @@ def main() -> int:
     assert "重采样误差诊断" in html and "leave_one_out_max_abs_residual" in html
     assert '/api/runs/"+run.run_id+"/reproducibility' in html
     assert 'reproducibilityLink.textContent="复现证据"' in html
+    assert "Run 清单与复现标识" in html and "provenanceRows" in html
     server = (ROOT / "workbench" / "server.py").read_text(encoding="utf-8")
     assert 'PARAMETER_PROFILES = RUNS / "parameter_profiles"' in server
     assert 'if path == "/api/parameter-profiles":' in server
