@@ -1457,7 +1457,11 @@ class Handler(BaseHTTPRequestHandler):
             run_dir = RUNS / parts[2]
             try:
                 meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
-                manifest = json.loads((run_dir / "reproducibility.json").read_text(encoding="utf-8"))
+                try:
+                    manifest = json.loads((run_dir / "reproducibility.json").read_text(encoding="utf-8"))
+                except FileNotFoundError:
+                    # Preserve report access for R1 Runs created before reproducibility manifests existed.
+                    manifest = {"engine": {}, "artifacts": {}}
                 result = load_run(run_dir)
                 summary = result["summary"]
                 rows = []
