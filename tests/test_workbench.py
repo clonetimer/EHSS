@@ -105,7 +105,7 @@ def main() -> int:
         source_csv = ROOT / "results" / "workbench" / run["run_id"] / "thermal_liquid_network.csv"
         source_csv_bytes = source_csv.read_bytes()
         try:
-            source_csv.write_bytes(source_csv_bytes + b"\\n")
+            source_csv.write_bytes(source_csv_bytes + b"\n")
             try:
                 request("/api/runs/" + run["run_id"] + "/replay", {}, method="POST")
                 raise AssertionError("replay must reject a source Run with modified output files")
