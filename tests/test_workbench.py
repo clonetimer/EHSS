@@ -100,16 +100,13 @@ def main() -> int:
             "run_id": run["run_id"], "group_id": "baseline",
         }, method="POST")
         assert run["run_id"] in assigned["group"]["run_ids"]
-        replicate_result = request("/api/runs", {
-            "profile": "simscape", "stop_time": 0.05, "output_dt": 0.005,
-            "command_profile": "step", "command_start": 0.01,
-            "parameter_profile_id": saved_profile["profile_id"],
-            "physical_parameters": saved_profile["physical_parameters"],
-        })
+        replicate_result = request("/api/runs/" + run["run_id"] + "/replay", {}, method="POST")
         replicate_run = replicate_result["run"]
+        assert replicate_run["replayed_from_run_id"] == run["run_id"]
         replicate_evidence = request("/api/runs/" + replicate_run["run_id"] + "/reproducibility")
         assert replicate_evidence["integrity_ok"] is True
-        assert replicate_evidence["manifest"]["configuration_sha256"] == reproducibility["manifest"]["configuration_sha256"]
+        assert replicate_evidence["manifest"]["replay_source"]["run_id"] == run["run_id"]
+        assert replicate_evidence["manifest"]["configuration"]["physical_parameters"] == reproducibility["manifest"]["configuration"]["physical_parameters"]
         assert replicate_evidence["manifest"]["artifacts"]["thermal_liquid_network.csv"]["sha256"] == reproducibility["manifest"]["artifacts"]["thermal_liquid_network.csv"]["sha256"]
         request("/api/experiments/" + research["experiment_id"] + "/runs", {
             "run_id": replicate_run["run_id"], "group_id": "baseline",
