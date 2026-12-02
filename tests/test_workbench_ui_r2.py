@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Static contract checks for EHSS Workbench UI R2 foundations."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main() -> int:
+    html = (ROOT / "workbench" / "static" / "index.html").read_text(encoding="utf-8")
+    registry = json.loads((ROOT / "workbench" / "device_registry.json").read_text(encoding="utf-8"))
+    parameters = (ROOT / "workbench" / "parameters.py").read_text(encoding="utf-8")
+
+    assert registry["schema_version"] == "ehss-workbench-device-registry/1.0"
+    components = registry["components"]
+    ids = [item["id"] for item in components]
+    assert len(ids) == len(set(ids)) == 8
+    for item in components:
+        assert item["svg_selector"] in html, f"missing SVG binding for {item['id']}"
+        assert item["subsystem"] in {entry["id"] for entry in registry["subsystems"]}
+        if item["parameter_group"] is not None:
+            assert f'("{item["parameter_group"]}",' in parameters
+        assert set(item["actions"]).issubset({"select", "show_details"})
+
+    for token in (
+        "--ehss-bg-canvas", "--ehss-bg-panel", "--ehss-text-primary",
+        "--ehss-accent", "--ehss-warning", "--ehss-danger", "--ehss-success",
+        "--ehss-focus-ring", "prefers-reduced-motion",
+    ):
+        assert token in html, f"missing design token or accessibility rule: {token}"
+
+    assert "<main id=\"main\">" in html
+    assert ".tab-panel.active{display:block}" in html
+    assert "#deviceTab.active{display:flex" in html
+    assert "#deviceTab{display:flex" not in html
+
+    print("EHSS Workbench UI R2 foundation checks: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
