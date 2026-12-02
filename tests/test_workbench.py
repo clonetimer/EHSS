@@ -246,6 +246,10 @@ def main() -> int:
         assert 'id="componentParameters"' in ui
         assert 'id="componentHistory"' in ui
         assert 'id="componentDatasets"' in ui
+        assert 'id="modelParameterSearch"' in ui
+        assert 'param-meta' in ui and '建议范围' in ui and '默认值' in ui
+        assert 'param-reset' in ui and '恢复默认' in ui
+        assert 'api("/api/components/"+encodeURIComponent(componentId)+"/datasets")' in ui
         assert 'loadComponentDatasets(id)' in ui
         assert 'api("/api/components/"+encodeURIComponent(componentId)+"/datasets")' in ui
         assert 'loadComponentExperiments(id)' in ui
