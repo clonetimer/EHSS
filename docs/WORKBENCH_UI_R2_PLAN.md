@@ -143,6 +143,8 @@
 - Ubuntu / Windows Release、CTest、Python、UI R2 契约与 Workbench E2E：PASS（CI #46880420045）。
 
 ### R2-E：产品化综合验收
+- 新增 `docs/WORKBENCH_R2_ACCEPTANCE_MATRIX.md`，区分自动化证据与真人任务验收，明确 Windows/Linux、分辨率/缩放、设备/仿真/实验/报告/重跑等十项用户任务。
+- 当前自动化路径已有双平台 Release、CTest、UI 契约与 Workbench E2E 证据；真人实机走查和目标用户可用性验收仍是发布阻断项。
 - Windows PowerShell 5.1 与 Linux 启动、安装路径和依赖检查。
 - 常见桌面分辨率、缩放比例、小屏幕布局。
 - 鼠标与键盘完整走查、错误/空/加载/完成状态。
