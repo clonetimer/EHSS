@@ -12,6 +12,9 @@ def main():
     for name in ("ehss_tl_cli.exe", "ehss_dataset_cli.exe", "ehss.dll"):
         if not (ROOT / "build" / "bin" / name).is_file():
             raise RuntimeError("Missing native binary: " + name)
+    if "--check-only" in sys.argv:
+        print("EHSS R2 Preview environment check: PASS")
+        return 0
     if "--launch" not in sys.argv:
         return subprocess.call([sys.executable, str(ROOT / "tests/test_workbench.py")], cwd=ROOT)
     with socket.socket() as sock:
