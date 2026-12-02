@@ -158,6 +158,24 @@ def main() -> int:
         assert audit["truth_values_finite"] is True
         assert audit["task_profiles"] == {"step": 1}
         assert "measurement_position_m" in audit["measurement_valid_ratio"]
+        linked_dataset_response = request("/api/datasets", {
+            "mode": "default", "stop_time": 0.05, "output_dt": 0.005,
+            "scenario_id": "valve_leakage_050_task_step",
+        })
+        linked_dataset_id = linked_dataset_response["dataset_id"]
+        linked_dataset = None
+        for _ in range(120):
+            linked_dataset = request("/api/datasets/" + linked_dataset_id)
+            if linked_dataset["status"] in ("completed", "failed"):
+                break
+            time.sleep(0.25)
+        assert linked_dataset is not None and linked_dataset["status"] == "completed", linked_dataset
+        linked_scenarios = request("/api/components/valve/datasets")
+        assert linked_scenarios["scenario_count"] >= 1
+        assert any(item["dataset_id"] == linked_dataset_id and item["scenario_id"] == "valve_leakage_050_task_step"
+                   for item in linked_scenarios["related_scenarios"])
+        assert request("/api/components/cylinder/datasets")["scenario_count"] == 0
+
         scenario_list = request("/api/datasets/" + dataset_id + "/scenarios")
         assert len(scenario_list["scenarios"]) == 1
         scenario_path = "/api/datasets/" + dataset_id + "/scenarios/normal_000_task_step"
@@ -227,6 +245,9 @@ def main() -> int:
         assert 'id="componentTelemetry"' in ui
         assert 'id="componentParameters"' in ui
         assert 'id="componentHistory"' in ui
+        assert 'id="componentDatasets"' in ui
+        assert 'loadComponentDatasets(id)' in ui
+        assert 'api("/api/components/"+encodeURIComponent(componentId)+"/datasets")' in ui
         assert 'loadComponentExperiments(id)' in ui
         assert 'api("/api/components/"+encodeURIComponent(componentId)+"/experiments")' in ui
         assert 'view.onclick=async()=>{try{const result=await api("/api/runs/"+run.run_id);window.openRunResult(result)}' in ui
