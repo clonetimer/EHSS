@@ -92,6 +92,27 @@ def main() -> int:
             "run_id": run["run_id"], "group_id": "baseline",
         }, method="POST")
         assert run["run_id"] in assigned["group"]["run_ids"]
+        fault_run_result = request("/api/runs", {
+            "profile": "simscape", "stop_time": 0.05, "output_dt": 0.005,
+            "command_profile": "step", "command_start": 0.01,
+            "fault_type": "valve_internal_leakage", "fault_profile": "step",
+            "fault_start": 0.01, "fault_end": 0.04, "fault_severity": 0.35,
+        })
+        fault_run = fault_run_result["run"]
+        request("/api/experiments/" + research["experiment_id"] + "/runs", {
+            "run_id": fault_run["run_id"], "group_id": "fault",
+        }, method="POST")
+        analysis = request("/api/experiments/" + research["experiment_id"] + "/analysis")
+        assert analysis["experiment_id"] == research["experiment_id"]
+        assert len(analysis["groups"]) == 4
+        assert analysis["consistency"]
+        assert all(item["compatible_with_baseline"] for item in analysis["consistency"])
+        fault_consistency = next(item for item in analysis["consistency"] if item["run_id"] == fault_run["run_id"])
+        assert fault_consistency["compatible_with_baseline"] is True
+        baseline_summary = next(item for item in analysis["group_summaries"] if item["id"] == "baseline")
+        assert "position" in baseline_summary["channels"]
+        assert "mean_of_run_means" in baseline_summary["channels"]["position"]
+        assert "downsampled" in analysis["limitations"][0]
         listed_experiments = request("/api/experiments")
         assert any(item["experiment_id"] == research["experiment_id"] for item in listed_experiments["experiments"])
         loaded_experiment = request("/api/experiments/" + research["experiment_id"])
@@ -299,6 +320,9 @@ def main() -> int:
         assert 'id="researchName"' in ui
         assert 'id="createResearchExperiment"' in ui
         assert 'id="assignResearchRuns"' in ui
+        assert 'id="analyzeResearchExperiment"' in ui
+        assert 'id="researchAnalysis"' in ui
+        assert '/api/experiments/"+encodeURIComponent(activeResearchExperimentId)+"/analysis' in ui
         assert 'api("/api/experiments"' in ui
         assert 'api("/api/experiments/"+activeResearchExperimentId+"/runs"' in ui
         assert 'id="savedParameterProfiles"' in ui
