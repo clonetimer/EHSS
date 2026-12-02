@@ -4,15 +4,34 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EHSS 仿真工作台</title>
 <style>
-:root{font-family:Inter,"Microsoft YaHei",system-ui,sans-serif;color:#e8edf4;background:#10151d;font-synthesis:none}
+:root{
+  color-scheme:dark;
+  --ehss-bg-canvas:#0d141d;--ehss-bg-shell:#121d29;--ehss-bg-panel:#172535;--ehss-bg-raised:#1d3042;--ehss-bg-input:#0e1924;
+  --ehss-border:#304457;--ehss-border-strong:#49677f;
+  --ehss-text-primary:#e8f0f6;--ehss-text-secondary:#a8bac9;--ehss-text-muted:#7f94a7;
+  --ehss-accent:#55b9b0;--ehss-accent-strong:#087d78;--ehss-info:#63a9d8;--ehss-warning:#d6a04f;--ehss-danger:#d56d70;--ehss-success:#55b88c;
+  --ehss-space-1:4px;--ehss-space-2:8px;--ehss-space-3:12px;--ehss-space-4:16px;--ehss-space-6:24px;
+  --ehss-radius-control:5px;--ehss-radius-card:8px;--ehss-radius-dialog:10px;
+  --ehss-focus-ring:0 0 0 2px #0d141d,0 0 0 4px #77d9cf;
+  font-family:Inter,"Microsoft YaHei",system-ui,sans-serif;color:var(--ehss-text-primary);background:var(--ehss-bg-canvas);font-synthesis:none
+}
+*{box-sizing:border-box}
+button,input,select,textarea{font:inherit}
+button{min-height:34px;border-radius:var(--ehss-radius-control);cursor:pointer;transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s,transform .15s}
+button:disabled{cursor:not-allowed;opacity:.48;filter:saturate(.5)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[role="button"]:focus-visible{outline:none;box-shadow:var(--ehss-focus-ring)}
+input,select,textarea{color:var(--ehss-text-primary);background:var(--ehss-bg-input);border:1px solid var(--ehss-border);border-radius:var(--ehss-radius-control);min-height:34px}
+input:hover,select:hover,textarea:hover{border-color:var(--ehss-border-strong)}
+::selection{background:#276b70;color:#fff}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
 *{box-sizing:border-box}html,body{height:100%;overflow:hidden}body{margin:0;display:flex;flex-direction:column;min-height:0}button,input,select{font:inherit}
-header{height:60px;flex:0 0 60px;border-bottom:1px solid #283342;display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#151c26;position:relative;z-index:5}
+header{height:60px;flex:0 0 60px;border-bottom:1px solid var(--ehss-border);display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:var(--ehss-bg-shell);position:relative;z-index:5}
 .brand{font-weight:700;letter-spacing:.2px}.brand small{display:block;color:#8795a7;font-size:11px;font-weight:500;margin-top:3px}
-.status{font-size:12px;color:#aab8c8;display:flex;align-items:center;gap:8px}.dot{width:8px;height:8px;border-radius:50%;background:#d59b48}.dot.ok{background:#4bb78b}
+ .status{font-size:12px;color:var(--ehss-text-secondary);display:flex;align-items:center;gap:8px}.dot{width:8px;height:8px;border-radius:50%;background:#d59b48}.dot.ok{background:#4bb78b}
 main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 auto;padding:12px 24px 16px;display:block;overflow:hidden}
 .tabbar{width:100%;max-width:1440px;flex:0 0 52px;height:52px;margin:0 auto;padding:7px 24px;display:flex;gap:8px;overflow-x:auto;align-items:center;background:#101d2b;border-bottom:1px solid #283b50;position:relative;z-index:4}
 .tab-button{background:transparent;color:#91a0b2;border:1px solid #2b394a;padding:10px 16px;white-space:nowrap}
-.tab-button.active{background:#20364b;color:#eaf4ff;border-color:#477eaa}
+.tab-button.active{background:#1b3b50;color:var(--ehss-text-primary);border-color:var(--ehss-accent);box-shadow:inset 0 -2px 0 var(--ehss-accent)}
 .tab-panel{display:none;height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.tab-panel.active{display:block}
 #deviceTab,#historyTab,#datasetTab{height:100%;min-height:0}
 .sim-layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:14px;align-items:stretch;height:100%;min-height:0}
@@ -21,14 +40,14 @@ main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 au
 #simulationConfig>h2{flex:0 0 auto;margin-bottom:4px}
 .config-subtabs{display:flex;gap:5px;flex:0 0 auto;padding-bottom:8px;border-bottom:1px solid #2b394a}
 .config-subtab{flex:1;background:#162b40;color:#a9bbcd;border:1px solid #304a62;padding:8px 5px;font-size:11px}
-.config-subtab.active{background:#1c5360;color:#e7ffff;border-color:#69c9c0}
+.config-subtab.active{background:#1b4c50;color:#e7ffff;border-color:var(--ehss-accent)}
 .config-tab-content{flex:1 1 auto;min-height:0;overflow:auto;padding:0 4px 8px 0}
 .config-subpanel{display:none}.config-subpanel.active{display:block}
 .config-actionbar{flex:0 0 auto;padding-top:9px;border-top:1px solid #2b394a;background:#171f2a}
 .config-actionbar .primary{margin:0}
 .result-subtabs,.dataset-subtabs{display:flex;gap:6px;margin-bottom:10px}
 .result-subtab,.dataset-subtab{background:#162b40;color:#a9bbcd;border:1px solid #304a62;padding:8px 12px;font-size:11px}
-.result-subtab.active,.dataset-subtab.active{background:#1c5360;color:#e7ffff;border-color:#69c9c0}
+.result-subtab.active,.dataset-subtab.active{background:#1b4c50;color:#e7ffff;border-color:var(--ehss-accent)}
 .result-subpanel,.dataset-subpanel{display:none;min-height:0}
 .result-subpanel.active,.dataset-subpanel.active{display:block}
 #historyTab,#datasetTab{overflow:auto}
@@ -94,6 +113,56 @@ main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 au
 .component-detail{margin-top:14px;padding:12px;border:1px solid #36556d;background:#10263a;border-radius:5px;min-height:90px}
 .component-detail strong{display:block;color:#eaf4fc;font-size:13px;margin-bottom:7px}
 .component-detail p{font-size:11px;line-height:1.6;color:#a9bdcf;margin:0}
+ .component-history{margin-top:9px;border:1px solid #36556d;background:#10263a;border-radius:5px;padding:9px;max-height:170px;overflow:auto}
+.component-history-head{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:11px;color:#a9bdcf;margin-bottom:7px}
+.component-history-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #2c465d;font-size:10px}
+.component-history-item button{font-size:10px;padding:4px 7px;min-height:26px}
+.component-dataset-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #2c465d;font-size:10px}
+.component-dataset-item button{font-size:10px;padding:4px 7px;min-height:26px}
+.component-history-status{font-size:10px;padding:3px 6px;border-radius:3px;background:#4b3b28;color:#e9c17d}
+.research-window-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.research-window-controls .field{margin:0;min-width:0}
+.research-window-controls label{font-size:10px;color:#9eb2c3}
+.research-window-controls input{width:100%;padding:7px;font-size:11px}
+@media(max-width:900px){.research-window-controls{grid-template-columns:1fr 1fr}}
+.research-analysis-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.research-analysis{margin:10px 0 14px}
+.analysis-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.analysis-summary-card{padding:9px;background:#142a3e;border:1px solid #30495e;border-radius:6px}
+.analysis-summary-card strong{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.analysis-summary-card span{font-size:10px;color:#9eb2c3}
+.analysis-table-wrap{overflow:auto;margin-top:10px}
+.analysis-table{width:100%;border-collapse:collapse;font-size:11px}
+.analysis-table th,.analysis-table td{padding:7px 9px;border-bottom:1px solid #304457;text-align:left;white-space:nowrap}
+.analysis-ok{color:#65c49a}.analysis-warn{color:#e0b366}
+@media(max-width:900px){.analysis-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.research-workspace{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-height:100%;height:100%}
+.research-create{padding:16px}
+.research-create h2{margin:0 0 4px;font-size:18px}
+.research-create p{margin:0;font-size:11px}
+.research-actions{display:flex;align-items:center;gap:12px;margin-top:8px}
+.research-columns{display:grid;grid-template-columns:minmax(240px,.8fr) minmax(0,2fr);gap:12px;min-height:0}
+.research-list-panel,.research-detail-panel{min-height:0;overflow:auto;padding:14px}
+.research-list-item{width:100%;display:block;text-align:left;padding:10px;margin:0 0 7px;background:#142a3e;border:1px solid #30495e;color:#e8f0f6}
+.research-list-item.active{border-color:#55b9b0;background:#1b3b50}
+.research-list-item small{display:block;color:#9eb2c3;margin-top:5px}
+.research-detail-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.research-detail-head h3{margin:0}
+.research-assignment{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #304457}
+.research-assignment .field{min-width:150px;margin:0}
+.research-group{border:1px solid #304457;background:#13283a;border-radius:7px;padding:12px;margin-top:10px}
+.research-group-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.research-run{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #304457;font-size:11px}
+@media(max-width:850px){#researchTab{overflow:auto}.research-workspace{height:auto}.research-columns{grid-template-columns:1fr}.research-list-panel{max-height:260px}}
+.component-telemetry{margin-top:10px;border:1px solid #36556d;background:#10263a;border-radius:5px;padding:10px;min-height:72px}
+.telemetry-empty{font-size:11px;color:#8fa7ba;line-height:1.6}
+.telemetry-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.telemetry-cell{padding:7px;background:#172f44;border-radius:4px;min-width:0}
+.telemetry-cell span{display:block;font-size:10px;color:#91aabd;margin-bottom:4px}
+.telemetry-cell strong{font-size:13px;color:#e8f4fb;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.component-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.component-actions button{flex:1 1 auto;font-size:11px}
+
 .subsystem-navigation{grid-column:1/-1;border:1px solid #2a4058;border-top:0;background:#13283e;padding:12px 16px;border-radius:0 0 8px 8px}
 .subsystem-navigation strong{display:block;font-size:12px;margin-bottom:9px}
 .subsystem-buttons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
@@ -109,6 +178,16 @@ main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 au
 @media(max-width:900px){main{padding:8px 12px 12px}.tabbar{padding:6px 12px}.device-panel{grid-template-columns:1fr}.device-stage{border-radius:8px 8px 0 0}.device-sidebar{border-left:1px solid #2a4058;border-radius:0 0 8px 8px}.subsystem-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}.device-top-actions{justify-content:flex-start;flex-wrap:wrap}.sim-layout{grid-template-columns:1fr;overflow:auto}.sim-results{overflow:visible}#simulationConfig{height:auto;min-height:0}.live-workspace{height:auto;min-height:100%}}
 @media(max-height:760px) and (min-width:901px){.device-svg{max-height:36vh}.device-canvas{padding:6px}.device-sidebar{padding:12px}.component-button{min-height:48px}.component-icon{width:30px;height:30px;flex-basis:30px}.panel{padding:12px}}
 button{touch-action:manipulation}
+.primary{background:var(--ehss-accent-strong);border:1px solid #159b91;color:#fff;padding:9px 14px;font-weight:600}
+.primary:hover:not(:disabled){background:#0b948b}
+.secondary{background:#203448;border:1px solid #3a566e;color:var(--ehss-text-primary);padding:8px 12px}
+.secondary:hover:not(:disabled){background:#29445a;border-color:#64849d}
+a{color:#79c9c2;text-decoration:none}a:hover{text-decoration:underline;color:#a0e4dc}
+.panel{border:1px solid var(--ehss-border);border-radius:var(--ehss-radius-card);background:var(--ehss-bg-panel)}
+.muted,.hint,.caption{color:var(--ehss-text-muted)}
+.status .dot.ok{background:var(--ehss-success)}
+.status .dot{background:var(--ehss-warning)}
+:focus-visible{scroll-margin:12px}
 button:focus-visible,[tabindex="0"]:focus-visible{outline:2px solid #77d9cf;outline-offset:2px}
 .device-svg{width:100%;height:auto;display:block;background:#101923;border:1px solid #2a394a;border-radius:10px}
 .device-svg text{font-family:Inter,"Microsoft YaHei",sans-serif;fill:#b7c6d6;font-size:13px}
@@ -228,6 +307,15 @@ details.config-fold .field{margin:5px 0}
 .param-group>h3{margin:0 0 4px;font-size:13px;color:#cfe3f2}
 .param-group>.group-desc{font-size:10px;color:#8298ac;margin-bottom:9px}
 .param-group .param-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+.model-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.model-toolbar button{min-height:30px;padding:5px 9px;font-size:11px}
+.model-toolbar select,.model-toolbar input{min-height:32px}
+.parameter-profile-note{font-size:11px;color:#9db2c4;margin:6px 0}
+.param-meta{display:flex;gap:8px;flex-wrap:wrap;color:#8198aa;font-size:10px;margin:2px 0 5px}
+.param-field__head{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.param-reset{border:1px solid #3a566e;background:#203448;color:#a9c5d6;border-radius:4px;padding:2px 7px;min-height:24px;font-size:10px}
+.param-field.changed{border-color:#b98c43;background:#2a291f}
+.param-field.changed .param-meta{color:#e2bd78}
 .param-field{min-width:0}
 .param-field label{display:block;font-size:10px;color:#9eb4c8;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .param-field input{width:100%;box-sizing:border-box;padding:5px 7px;font-size:11px}
@@ -274,6 +362,7 @@ details.config-fold .field{margin:5px 0}
 <nav class="tabbar" id="workbenchTabs" aria-label="工作台页面">
 <button class="tab-button active" data-tab="deviceTab">设备总览</button>
 <button class="tab-button" data-tab="historyTab">实验记录</button>
+<button class="tab-button" data-tab="researchTab">科研实验</button>
 <button class="tab-button" data-tab="datasetTab">诊断数据集</button>
 </nav>
 <main id="main">
@@ -377,8 +466,11 @@ details.config-fold .field{margin:5px 0}
 </div>
 <aside class="device-sidebar">
 <h2 id="componentPanelTitle">液压动力与执行系统</h2><div class="device-sidebar-sub">部件结构与功能入口</div>
-<div class="component-detail" id="componentDetail"><strong>泵站与电机</strong><p>将机械能转换为液压能，为伺服阀和作动器提供压力油源。实时动画中的转子速度来自 C++ 仿真状态。</p></div>
-<button type="button" class="secondary" id="deviceDetailLink" style="margin-top:10px">查看传感测量部件</button>
+<div class="component-detail" id="componentDetail"><strong>泵站与电机</strong><p>将机械能转换为液压能，为伺服阀和作动器提供压力油源。</p></div>
+<div class="component-telemetry" id="componentTelemetry" aria-live="polite"><div class="telemetry-empty">启动连续仿真后显示该部件的实时遥测</div></div>
+<div class="component-history" id="componentHistory"><div class="telemetry-empty">正在读取关联实验记录…</div></div>
+<div class="component-history" id="componentDatasets"><div class="telemetry-empty">正在读取关联故障数据集…</div></div>
+<div class="component-actions"><button type="button" class="secondary" id="componentParameters" disabled>查看部件物理参数</button><button type="button" class="secondary" id="deviceDetailLink">传感测量部件</button></div>
 </aside>
 <div class="subsystem-navigation">
 <strong>分系统导航</strong>
@@ -453,6 +545,38 @@ details.config-fold .field{margin:5px 0}
 <div class="chart-card"><h3 id="explorerTitle">场景时序</h3><canvas id="explorerChart" style="width:100%;height:240px;display:block"></canvas></div>
 </div>
 </section>
+ <section class="tab-panel" id="researchTab">
+<div class="research-workspace">
+<div class="panel research-create">
+<div class="page-heading"><div><h2>科研实验工作空间</h2><p class="muted">将多个仿真 Run 组织为可追溯的基准、故障、参数变化和消融实验。</p></div></div>
+<div class="grid" style="grid-template-columns:1fr 2fr;gap:10px">
+<div class="field"><label for="researchName">实验名称</label><input id="researchName" maxlength="80" placeholder="例如：阀内泄漏敏感性分析"></div>
+<div class="field"><label for="researchObjective">研究目标 / 假设</label><input id="researchObjective" maxlength="1000" placeholder="描述本次实验希望验证的问题"></div>
+</div>
+<div class="research-actions"><button type="button" class="primary" id="createResearchExperiment">创建实验</button><span id="researchMessage" class="muted" aria-live="polite"></span></div>
+</div>
+<div class="research-columns">
+<div class="panel research-list-panel"><h3>实验项目</h3><div id="researchList" class="empty">正在读取实验项目…</div></div>
+<div class="panel research-detail-panel"><div class="research-detail-head"><h3 id="researchDetailTitle">选择一个科研实验</h3><span id="researchDetailMeta" class="muted"></span></div>
+<p id="researchDetailObjective" class="muted">创建实验后，可以将实验记录中的 Run 加入对应分组。</p>
+<div class="research-assignment">
+<div class="field"><label for="researchGroup">目标分组</label><select id="researchGroup"><option value="baseline">基准组</option><option value="fault">故障组</option><option value="parameter">参数变化组</option><option value="ablation">消融组</option></select></div>
+<button type="button" class="secondary" id="assignResearchRuns" disabled>将实验记录中勾选的 Run 加入分组</button>
+</div>
+<div class="research-window-controls">
+<div class="field"><label for="analysisStartTime">分析开始时间 (s)</label><input id="analysisStartTime" type="number" step="any" placeholder="共同起始时间"></div>
+<div class="field"><label for="analysisEndTime">分析结束时间 (s)</label><input id="analysisEndTime" type="number" step="any" placeholder="共同结束时间"></div>
+<div class="field"><label for="steadyStartTime">稳态开始时间 (s)</label><input id="steadyStartTime" type="number" step="any" placeholder="可选"></div>
+<div class="field"><label for="steadyEndTime">稳态结束时间 (s)</label><input id="steadyEndTime" type="number" step="any" placeholder="可选"></div>
+<div class="field"><label for="resampleInterval">显式重采样间隔 (s)</label><input id="resampleInterval" type="number" min="0" step="any" placeholder="留空则严格要求原始时间轴一致"></div>
+</div>
+<div class="research-analysis-actions"><button type="button" class="primary" id="analyzeResearchExperiment" disabled>一致性检查与指标汇总</button><button type="button" class="secondary" id="exportResearchReport" disabled>导出分析 JSON</button><button type="button" class="secondary" id="exportResearchHtmlReport" disabled>导出科研 HTML 报告</button><span id="researchAnalysisStatus" class="muted"></span></div>
+<div id="researchAnalysis" class="research-analysis"><div class="empty">选择实验并执行分析。</div></div>
+<div id="researchGroups" class="research-groups"><div class="empty">尚未选择实验。</div></div>
+</div>
+</div>
+</div>
+</section>
 </main>
 <div class="config-modal" id="configModal" role="dialog" aria-modal="true" aria-labelledby="configModalTitle">
 <div class="config-modal__dialog">
@@ -504,6 +628,11 @@ details.config-fold .field{margin:5px 0}
 <div class="model-toolbar">
 <label for="modelGroupSelect">选择部件</label>
 <select id="modelGroupSelect"></select>
+<input id="modelParameterSearch" type="search" placeholder="搜索参数名称 / ID" aria-label="搜索物理参数" style="max-width:180px">
+<select id="savedParameterProfiles" aria-label="已保存参数配置" style="max-width:190px"><option value="">已保存配置档案</option></select>
+<button type="button" id="saveParameterProfile" class="secondary">保存配置</button>
+<button type="button" id="loadParameterProfile" class="secondary" disabled>加载</button>
+<button type="button" id="deleteParameterProfile" class="secondary" disabled>删除</button>
 <span class="param-count" id="modelGroupCount"></span>
 </div>
 <div class="param-groups" id="paramGroups"></div>
@@ -611,13 +740,108 @@ const componentInfo={
  sensors:{title:"传感测量",group:"传感测量",text:"测量位置、速度、压力、温度、流量和阀状态。诊断数据集中 measurement 与 truth 分开保存。"},
  reservoir:{title:"油箱与回油",group:"管路与油液",text:"提供工作介质储存、回油和散热空间；油液参数由 EHSS 模型档案管理。"}
 };
+let componentHistoryRequest=0;
+let componentDatasetRequest=0;
+async function loadComponentDatasets(componentId){
+ const request=++componentDatasetRequest,root=$("componentDatasets");
+ root.textContent="正在读取关联故障数据集…";
+ try{
+  const data=await api("/api/components/"+encodeURIComponent(componentId)+"/datasets");
+  if(request!==componentDatasetRequest||componentId!==selectedComponentId)return;
+  root.replaceChildren();
+  const head=document.createElement("div");head.className="component-history-head";
+  const title=document.createElement("strong");title.textContent="关联故障数据集";
+  const count=document.createElement("span");count.className="component-history-status";count.textContent=data.scenario_count+" 个场景";
+  head.append(title,count);root.appendChild(head);
+  const note=document.createElement("div");note.className="telemetry-empty";note.textContent=data.scope;root.appendChild(note);
+  if(!data.related_scenarios.length){const empty=document.createElement("div");empty.className="telemetry-empty";empty.style.marginTop="7px";empty.textContent="暂无以该部件为故障目标的数据集场景。";root.appendChild(empty);return}
+  data.related_scenarios.forEach(item=>{
+   const row=document.createElement("div");row.className="component-dataset-item";
+   const info=document.createElement("span");info.textContent=item.scenario_id+" · "+item.split+" · "+item.sample_count+" 点";
+   const view=document.createElement("button");view.type="button";view.className="secondary";view.textContent="查看";
+   view.onclick=()=>{document.querySelector('[data-tab="datasetTab"]').click();document.querySelector('[data-dataset-tab="browse"]').click();openDatasetExplorer(item.dataset_id,item.scenario_id)};
+   row.append(info,view);root.appendChild(row);
+  });
+ }catch(error){if(request===componentDatasetRequest)root.textContent="关联数据集读取失败："+error.message}
+}
+async function loadComponentExperiments(componentId){
+ const request=++componentHistoryRequest,root=$("componentHistory");
+ root.textContent="正在读取关联实验记录…";
+ try{
+  const data=await api("/api/components/"+encodeURIComponent(componentId)+"/experiments");
+  if(request!==componentHistoryRequest||componentId!==selectedComponentId)return;
+  root.replaceChildren();
+  const head=document.createElement("div");head.className="component-history-head";
+  const title=document.createElement("strong");title.textContent="关联实验";
+  const status=document.createElement("span");status.className="component-history-status";status.textContent=data.status_label;
+  head.append(title,status);root.appendChild(head);
+  const note=document.createElement("div");note.className="telemetry-empty";note.textContent=data.status_scope;root.appendChild(note);
+  if(!data.related_runs.length){const empty=document.createElement("div");empty.className="telemetry-empty";empty.style.marginTop="7px";empty.textContent="暂无关联的历史故障或参数修改实验。";root.appendChild(empty);return}
+  data.related_runs.forEach(run=>{
+   const row=document.createElement("div");row.className="component-history-item";
+   const info=document.createElement("span");info.textContent=(run.fault_name||"参数修改")+" · "+(run.created_at||run.run_id);
+   const view=document.createElement("button");view.type="button";view.className="secondary";view.textContent="查看";
+   view.onclick=async()=>{try{const result=await api("/api/runs/"+run.run_id);window.openRunResult(result)}catch(error){root.querySelector(".telemetry-empty").textContent="读取实验失败："+error.message}};
+   row.append(info,view);root.appendChild(row);
+  });
+ }catch(error){
+  if(request===componentHistoryRequest){root.textContent="关联实验读取失败："+error.message}
+ }
+}
+let deviceRegistry=null;
+let selectedComponentId="pump";
+let latestLiveSnapshot=null;
+const telemetryDefinitions={
+ pump:[["泵转速","pump_speed","rad/s"],["泵出口压力","pump_pressure","Pa"]],
+ filter:[["供油压力","supply_pressure","Pa"],["供油流量","flow_supply","m³/s"]],
+ valve:[["阀芯位移","spool","m"],["线圈电流","coil_current","A"]],
+ cylinder:[["作动器位移","position","m"],["作动器速度","velocity","m/s"],["A 腔压力","pressure_a","Pa"],["B 腔压力","pressure_b","Pa"]],
+ relief:[["供油压力","supply_pressure","Pa"]],
+ sensors:[["位置测量","position","m"],["速度测量","velocity","m/s"],["A 腔压力","pressure_a","Pa"],["B 腔压力","pressure_b","Pa"]],
+ reservoir:[["供油流量","flow_supply","m³/s"]]
+};
+function updateComponentTelemetry(snapshot){
+ latestLiveSnapshot=snapshot||latestLiveSnapshot;
+ const target=$("componentTelemetry"),id=selectedComponentId,defs=telemetryDefinitions[id]||[];
+ if(!latestLiveSnapshot){target.innerHTML='<div class="telemetry-empty">连续仿真尚未产生状态数据。启动连续仿真后，这里会显示 C++ DAE 状态量。</div>';return}
+ if(!defs.length){target.innerHTML='<div class="telemetry-empty">当前模型未提供该部件的独立遥测通道。请查看该部件物理参数及系统级测量。</div>';return}
+ const grid=document.createElement("div");grid.className="telemetry-grid";
+ defs.forEach(([label,key,unit])=>{
+  const cell=document.createElement("div");cell.className="telemetry-cell";
+  const name=document.createElement("span");name.textContent=label;
+  const value=document.createElement("strong");const raw=latestLiveSnapshot[key];
+  value.textContent=(raw===undefined||raw===null)?"—":fmt(raw)+" "+unit;
+  cell.append(name,value);grid.appendChild(cell);
+ });
+ target.replaceChildren(grid);
+}
+async function loadDeviceRegistry(){
+ try{
+  deviceRegistry=await api("/api/device-registry");
+  const component=deviceRegistry.components.find(item=>item.id===selectedComponentId);
+  if(component)$("componentPanelTitle").textContent=component.label;
+ }catch(error){
+  $("componentPanelTitle").textContent="设备部件";
+  $("componentDetail").querySelector("p").textContent="部件注册表加载失败："+error.message;
+ }
+}
 function selectComponent(id){
  const item=componentInfo[id];if(!item)return;
- $("componentPanelTitle").textContent=item.group;
+ selectedComponentId=id;
+ const registered=deviceRegistry?.components.find(component=>component.id===id);
+ $("componentPanelTitle").textContent=registered?.label||item.group;
  $("componentDetail").innerHTML="";
  const title=document.createElement("strong");title.textContent=item.title;
  const description=document.createElement("p");description.textContent=item.text;
  $("componentDetail").append(title,description);
+ const parameterButton=$("componentParameters");
+ const group=registered?.parameter_group;
+ parameterButton.disabled=!group;
+ parameterButton.onclick=group?()=>window.openModelParameterGroup(group):null;
+ parameterButton.textContent=group?"编辑"+item.title+"参数":"该部件暂无独立参数组";
+ updateComponentTelemetry(latestLiveSnapshot);
+ loadComponentExperiments(id);
+ loadComponentDatasets(id);
  document.querySelectorAll(".component-button").forEach(button=>button.classList.toggle("active",button.dataset.component===id));
  document.querySelectorAll(".device-svg .component-hit").forEach(node=>node.classList.toggle("selected",node.dataset.component===id));
 }
@@ -645,6 +869,7 @@ document.querySelectorAll("[data-device-view]").forEach(button=>button.addEventL
 /* 设备总览的两个入口改由 setupConfigModal 接管：弹窗打开配置，不再跳转 tab */
 $("deviceOpenReplay").onclick=()=>document.querySelector('[data-tab="historyTab"]').click();
 $("deviceDetailLink").onclick=()=>selectComponent("sensors");
+loadDeviceRegistry();
 selectComponent("pump");
 
 let latest=null;
@@ -664,13 +889,234 @@ function makeChartCard(data,key,i){const item=data.series[key],card=document.cre
  };
  requestAnimationFrame(paint);return card}
 function render(data){latest=data;const s=data.summary,m=data.run;$("samples").textContent=Number(m.sample_count).toLocaleString();$("accepted").textContent=s.accepted_steps??"—";$("rejected").textContent=s.rejected_steps??"—";$("elapsed").textContent=m.elapsed_seconds+" s";$("runLabel").textContent=m.run_id+" · "+m.profile_name;$("chartHint").textContent="数据源：EHSS C++ Thermal Liquid DAE · "+m.sample_count+" 点";const root=$("charts");root.innerHTML="";channelOrder.forEach((key,i)=>{if(primaryChannels.includes(key))root.appendChild(makeChartCard(data,key,i))});const extra=channelOrder.filter(k=>!primaryChannels.includes(k));if(extra.length){const box=document.createElement("details");box.className="compact-disclosure chart-extra";const summary=document.createElement("summary");summary.textContent="更多物理量曲线";const count=document.createElement("span");count.className="compact-count";count.textContent=extra.length+" 项";summary.appendChild(count);box.appendChild(summary);const grid=document.createElement("div");grid.className="chart-grid compact";grid.style.marginTop="8px";extra.forEach(key=>grid.appendChild(makeChartCard(data,key,channelOrder.indexOf(key))));box.appendChild(grid);box.addEventListener("toggle",()=>{if(box.open)grid.querySelectorAll("canvas").forEach((c,j)=>drawChart(c,data.time,data.series[extra[j]].values,j%2?"#52b5a4":"#5b9bd5"))});root.appendChild(box)}}
-async function refreshHistory(){try{const data=await api("/api/runs");if(!data.runs.length){$("history").className="empty";$("history").textContent="暂无历史运行";return}const table=document.createElement("table");table.innerHTML="<thead><tr><th>运行 ID</th><th>模型档案</th><th>工况 / 故障</th><th>时长</th><th>采样点</th><th>状态</th><th>对比</th><th></th></tr></thead>";const body=document.createElement("tbody");data.runs.forEach(run=>{const tr=document.createElement("tr");[run.run_id,run.profile_name,run.fault_name||"正常工况",run.stop_time+" s",Number(run.sample_count).toLocaleString(),run.status].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});const pickCell=document.createElement("td"),pick=document.createElement("input");pick.type="checkbox";pick.className="compare-run";pick.value=run.run_id;pickCell.appendChild(pick);tr.appendChild(pickCell);const td=document.createElement("td"),b=document.createElement("button");b.className="secondary";b.textContent="查看";b.onclick=async()=>{try{const data=await api("/api/runs/"+run.run_id);openRunResult(data)}catch(e){$("error").textContent=e.message}};td.appendChild(b);const csvLink=document.createElement("a");csvLink.href="/api/runs/"+run.run_id+"/csv";csvLink.textContent="CSV";csvLink.className="muted";csvLink.style.marginLeft="8px";const jsonLink=document.createElement("a");jsonLink.href="/api/runs/"+run.run_id+"/summary";jsonLink.textContent="摘要";jsonLink.className="muted";jsonLink.style.marginLeft="6px";const reportLink=document.createElement("a");reportLink.href="/api/runs/"+run.run_id+"/report";reportLink.textContent="报告";reportLink.className="muted";reportLink.style.marginLeft="6px";td.append(csvLink,jsonLink,reportLink);tr.appendChild(td);body.appendChild(tr)});table.appendChild(body);$("history").className="";$("history").innerHTML="";$("history").appendChild(table)}catch(e){$("history").textContent=e.message}}
+let activeResearchExperimentId=null;
+async function refreshResearchExperiments(selectId=null){
+ const root=$("researchList");
+ try{
+  const data=await api("/api/experiments");
+  root.replaceChildren();
+  if(!data.experiments.length){root.className="empty";root.textContent="暂无科研实验。创建实验后，将仿真 Run 分组管理。";return}
+  root.className="";
+  data.experiments.forEach(item=>{
+   const button=document.createElement("button");button.type="button";button.className="research-list-item"+(item.experiment_id===activeResearchExperimentId?" active":"");
+   const title=document.createElement("strong");title.textContent=item.name;
+   const meta=document.createElement("small");meta.textContent=item.run_count+" 个 Run · "+item.created_at;
+   button.append(title,meta);button.onclick=()=>openResearchExperiment(item.experiment_id);
+   root.appendChild(button);
+  });
+  if(selectId)await openResearchExperiment(selectId);
+  else if(activeResearchExperimentId)await openResearchExperiment(activeResearchExperimentId);
+ }catch(error){root.className="empty";root.textContent="实验列表读取失败："+error.message}
+}
+let latestResearchAnalysis=null;
+async function analyzeResearchExperiment(){
+ if(!activeResearchExperimentId)return;
+ const status=$("researchAnalysisStatus"),root=$("researchAnalysis");
+ status.textContent="正在分析实验配置和运行结果…";root.textContent="正在计算…";
+ try{
+  const query=new URLSearchParams();
+  [["start_time","analysisStartTime"],["end_time","analysisEndTime"],["steady_start","steadyStartTime"],["steady_end","steadyEndTime"],["resample_dt","resampleInterval"]].forEach(([key,id])=>{const value=$(id).value.trim();if(value!=="")query.set(key,value)});
+  const suffix=query.toString()?"?"+query.toString():"";
+  const data=await api("/api/experiments/"+encodeURIComponent(activeResearchExperimentId)+"/analysis"+suffix);
+  latestResearchAnalysis=data;
+  root.replaceChildren();
+  const totalRuns=data.groups.reduce((sum,group)=>sum+group.runs.length,0);
+  const compatible=data.consistency.filter(item=>item.compatible_with_baseline).length;
+  const cards=document.createElement("div");cards.className="analysis-summary-grid";
+  [[data.groups.length+" 个","实验分组"],[totalRuns+" 次","仿真运行"],[compatible+" / "+data.consistency.length,"基准配置一致"],[data.consistency.length-compatible+" 个","配置有差异"]].forEach(([value,label])=>{
+   const card=document.createElement("div");card.className="analysis-summary-card";
+   const strong=document.createElement("strong");strong.textContent=value;
+   const caption=document.createElement("span");caption.textContent=label;
+   card.append(strong,caption);cards.appendChild(card);
+  });
+  root.appendChild(cards);
+  const windowLabel=document.createElement("div");windowLabel.className="parameter-profile-note";
+  windowLabel.textContent="分析时间窗："+data.analysis_window.start_time+" ～ "+data.analysis_window.end_time+" s"+(data.steady_window?"；稳态窗口："+data.steady_window.start_time+" ～ "+data.steady_window.end_time+" s":"；未指定稳态窗口")+"；"+(data.time_axis_compatibility.resampling.applied?"已按 "+data.time_axis_compatibility.resampling.target_dt_s+" s 执行显式线性重采样":"原始采样网格直接对齐");
+  root.appendChild(windowLabel);
+  if(data.time_axis_compatibility.resampling.applied){
+   const resampleTitle=document.createElement("h4");resampleTitle.textContent="重采样误差诊断（留一法局部残差）";root.appendChild(resampleTitle);
+   const resampleTable=document.createElement("table");resampleTable.className="analysis-table";
+   resampleTable.innerHTML="<thead><tr><th>Run</th><th>通道</th><th>单位</th><th>最大绝对残差</th><th>残差 RMSE</th><th>样本数</th></tr></thead>";
+   const resampleBody=document.createElement("tbody");
+   (data.time_axis_compatibility.resampling.interpolation_error||[]).forEach(item=>{
+    const row=document.createElement("tr");
+    [item.run_id,item.channel,item.unit,fmt(item.leave_one_out_max_abs_residual),fmt(item.leave_one_out_rmse),item.residual_sample_count].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+    resampleBody.appendChild(row);
+   });
+   resampleTable.appendChild(resampleBody);const resampleWrap=document.createElement("div");resampleWrap.className="analysis-table-wrap";resampleWrap.appendChild(resampleTable);root.appendChild(resampleWrap);
+  }
+  const consistencyTitle=document.createElement("h4");consistencyTitle.textContent="实验配置一致性检查";root.appendChild(consistencyTitle);
+  const table=document.createElement("table");table.className="analysis-table";
+  const thead=document.createElement("thead");thead.innerHTML="<tr><th>Run</th><th>所属分组</th><th>与基准组配置</th><th>差异字段</th></tr>";table.appendChild(thead);
+  const tbody=document.createElement("tbody");
+  data.consistency.forEach(item=>{
+   const row=document.createElement("tr");
+   [item.run_id,item.group_id,item.compatible_with_baseline?"一致":"存在差异",item.differences.map(diff=>diff.field).join(", ")||"—"].forEach((value,index)=>{
+    const cell=document.createElement("td");cell.textContent=value;
+    if(index===2)cell.className=item.compatible_with_baseline?"analysis-ok":"analysis-warn";
+    row.appendChild(cell);
+   });tbody.appendChild(row);
+  });
+  table.appendChild(tbody);const wrap=document.createElement("div");wrap.className="analysis-table-wrap";wrap.appendChild(table);root.appendChild(wrap);
+  const provenanceTitle=document.createElement("h4");provenanceTitle.textContent="Run 清单与复现标识";root.appendChild(provenanceTitle);
+  const provenanceTable=document.createElement("table");provenanceTable.className="analysis-table";
+  provenanceTable.innerHTML="<thead><tr><th>Run ID</th><th>分组</th><th>模型</th><th>故障</th><th>输出间隔</th><th>采样点</th><th>配置 SHA-256</th><th>复现清单 SHA-256</th></tr></thead>";
+  const provenanceBody=document.createElement("tbody");
+  data.groups.forEach(group=>group.runs.forEach(run=>{
+   const row=document.createElement("tr");
+   [run.run_id,group.label,run.profile_name||"—",run.fault_name||"—",run.output_dt??"—",run.sample_count??"—",run.configuration_sha256||"历史 Run 无清单",run.reproducibility_manifest_sha256||"—"].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+   provenanceBody.appendChild(row);
+  }));
+  provenanceTable.appendChild(provenanceBody);const provenanceWrap=document.createElement("div");provenanceWrap.className="analysis-table-wrap";provenanceWrap.appendChild(provenanceTable);root.appendChild(provenanceWrap);
+  const parameterTitle=document.createElement("h4");parameterTitle.textContent="实验自变量差异（相对首个基准 Run）";root.appendChild(parameterTitle);
+  const parameterTable=document.createElement("table");parameterTable.className="analysis-table";
+  parameterTable.innerHTML="<thead><tr><th>Run</th><th>分组</th><th>故障类型变化</th><th>故障严重度</th><th>物理参数覆盖变化</th></tr></thead>";
+  const parameterBody=document.createElement("tbody");
+  data.parameter_differences.forEach(item=>{
+   const row=document.createElement("tr");
+   const values=[item.run_id,item.group_id,item.fault_changed?(item.baseline_fault_type+" → "+item.fault_type):"未变化",
+    item.baseline_fault_severity+" → "+item.fault_severity,
+    item.parameter_changes.map(change=>"ID "+change.parameter_id+": "+change.baseline+" → "+change.candidate).join("；")||"无覆盖差异"];
+   values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+   parameterBody.appendChild(row);
+  });
+  parameterTable.appendChild(parameterBody);const parameterWrap=document.createElement("div");parameterWrap.className="analysis-table-wrap";parameterWrap.appendChild(parameterTable);root.appendChild(parameterWrap);
+  const effectsTitle=document.createElement("h4");effectsTitle.textContent="相对基准组的物理量变化";root.appendChild(effectsTitle);
+  const effectsTable=document.createElement("table");effectsTable.className="analysis-table";
+  effectsTable.innerHTML="<thead><tr><th>实验组</th><th>物理量</th><th>基准组均值</th><th>实验组均值</th><th>绝对变化</th><th>变化百分比</th></tr></thead>";
+  const effectsBody=document.createElement("tbody");
+  data.effects_vs_baseline.forEach(item=>{
+   const row=document.createElement("tr");
+   const percent=item.percent_change===null?"不适用（基准值接近零）":fmt(item.percent_change)+"%";
+   [item.group_label,item.label+" ("+item.unit+")",fmt(item.baseline_mean),fmt(item.candidate_mean),fmt(item.absolute_delta)+" "+item.unit,percent].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+   effectsBody.appendChild(row);
+  });
+  effectsTable.appendChild(effectsBody);const effectsWrap=document.createElement("div");effectsWrap.className="analysis-table-wrap";effectsWrap.appendChild(effectsTable);root.appendChild(effectsWrap);
+  const metricTitle=document.createElement("h4");metricTitle.textContent="分组物理量指标汇总";root.appendChild(metricTitle);
+  data.group_summaries.forEach(group=>{
+   const heading=document.createElement("div");heading.className="research-group-head";heading.style.marginTop="8px";
+   const label=document.createElement("strong");label.textContent=group.label;
+   const count=document.createElement("span");count.className="muted";count.textContent=group.run_count+" 次运行";
+   heading.append(label,count);root.appendChild(heading);
+   const metricTable=document.createElement("table");metricTable.className="analysis-table";
+   metricTable.innerHTML="<thead><tr><th>物理量</th><th>单位</th><th>Run 均值平均</th><th>Run 均值标准差</th><th>标准误</th><th>变异系数</th><th>Run RMS 平均</th><th>组内最小值</th><th>组内最大值</th></tr></thead>";
+   const body=document.createElement("tbody");
+   Object.values(group.channels).forEach(metric=>{
+    const row=document.createElement("tr");
+    const spread=metric.run_mean_dispersion||{};
+    const cv=spread.cv_percent===null||spread.cv_percent===undefined?"—":fmt(spread.cv_percent)+"%";
+    const values=[metric.label,metric.unit,fmt(metric.mean_of_run_means),spread.sample_stddev===null||spread.sample_stddev===undefined?"—":fmt(spread.sample_stddev),spread.standard_error===null||spread.standard_error===undefined?"—":fmt(spread.standard_error),cv,fmt(metric.mean_of_run_rms),fmt(metric.min),fmt(metric.max)];
+    values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+    body.appendChild(row);
+   });
+   metricTable.appendChild(body);const metricWrap=document.createElement("div");metricWrap.className="analysis-table-wrap";metricWrap.appendChild(metricTable);root.appendChild(metricWrap);
+  });
+  if(data.steady_window&&data.steady_group_summaries.length){
+   const steadyTitle=document.createElement("h4");steadyTitle.textContent="显式指定稳态窗口指标";root.appendChild(steadyTitle);
+   data.steady_group_summaries.forEach(group=>{
+    const heading=document.createElement("div");heading.className="research-group-head";heading.style.marginTop="8px";
+    const label=document.createElement("strong");label.textContent=group.label;
+    const count=document.createElement("span");count.className="muted";count.textContent=group.run_count+" 次运行";
+    heading.append(label,count);root.appendChild(heading);
+    const table=document.createElement("table");table.className="analysis-table";
+    table.innerHTML="<thead><tr><th>物理量</th><th>单位</th><th>稳态 Run 均值</th><th>Run 均值标准差</th><th>标准误</th><th>变异系数</th><th>稳态 RMS</th><th>最小值</th><th>最大值</th></tr></thead>";
+    const body=document.createElement("tbody");
+    Object.values(group.channels).forEach(metric=>{
+     const row=document.createElement("tr");
+     const spread=metric.run_mean_dispersion||{};
+     const cv=spread.cv_percent===null||spread.cv_percent===undefined?"—":fmt(spread.cv_percent)+"%";
+     [metric.label,metric.unit,fmt(metric.mean_of_run_means),spread.sample_stddev===null||spread.sample_stddev===undefined?"—":fmt(spread.sample_stddev),spread.standard_error===null||spread.standard_error===undefined?"—":fmt(spread.standard_error),cv,fmt(metric.mean_of_run_rms),fmt(metric.min),fmt(metric.max)].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+     body.appendChild(row);
+    });
+    table.appendChild(body);const wrap=document.createElement("div");wrap.className="analysis-table-wrap";wrap.appendChild(table);root.appendChild(wrap);
+   });
+  }
+  const basis=document.createElement("details");basis.className="compact-disclosure";const summary=document.createElement("summary");summary.textContent="统计口径与限制";const note=document.createElement("p");note.className="muted";note.textContent=data.comparison_basis+" "+data.consistency_basis+" 时间轴："+(data.time_axis_compatibility?.resampling?.policy||"未提供")+" 限制："+data.limitations.join("；");basis.append(summary,note);root.appendChild(basis);
+  $("exportResearchReport").disabled=false;$("exportResearchHtmlReport").disabled=false;status.textContent="分析完成 · "+new Date().toLocaleTimeString();
+ }catch(error){root.textContent="实验分析失败："+error.message;status.textContent="分析失败"}
+}
+$("analyzeResearchExperiment").onclick=analyzeResearchExperiment;
+$("exportResearchReport").onclick=()=>{
+ if(!latestResearchAnalysis)return;
+ const blob=new Blob([JSON.stringify(latestResearchAnalysis,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="EHSS_experiment_"+latestResearchAnalysis.experiment_id+"_analysis.json";link.click();URL.revokeObjectURL(url);
+};
+async function openResearchExperiment(experimentId){
+ try{
+  const item=await api("/api/experiments/"+encodeURIComponent(experimentId));
+  activeResearchExperimentId=experimentId;
+  $("researchDetailTitle").textContent=item.name;
+  $("researchDetailMeta").textContent="创建于 "+item.created_at+" · 更新于 "+item.updated_at;
+  $("researchDetailObjective").textContent=item.objective||"未填写研究目标";
+  $("assignResearchRuns").disabled=false;
+  $("analyzeResearchExperiment").disabled=false;
+  $("exportResearchReport").disabled=!latestResearchAnalysis||latestResearchAnalysis.experiment_id!==experimentId;
+  const root=$("researchGroups");root.replaceChildren();
+  item.groups.forEach(group=>{
+   const section=document.createElement("section");section.className="research-group";
+   const head=document.createElement("div");head.className="research-group-head";
+   const title=document.createElement("strong");title.textContent=group.label;
+   const count=document.createElement("span");count.className="muted";count.textContent=group.run_ids.length+" 个 Run";
+   head.append(title,count);section.appendChild(head);
+   const desc=document.createElement("p");desc.className="muted";desc.textContent=group.description;section.appendChild(desc);
+   group.run_ids.forEach(runId=>{
+    const row=document.createElement("div");row.className="research-run";
+    const id=document.createElement("span");id.textContent=runId;
+    const view=document.createElement("button");view.type="button";view.className="secondary";view.textContent="查看结果";
+    view.onclick=async()=>{try{const result=await api("/api/runs/"+runId);openRunResult(result)}catch(error){$("researchMessage").textContent=error.message}};
+    row.append(id,view);section.appendChild(row);
+   });
+   if(!group.run_ids.length){const empty=document.createElement("div");empty.className="muted";empty.textContent="尚未加入运行记录";section.appendChild(empty)}
+   root.appendChild(section);
+  });
+  root.dataset.experimentId=experimentId;
+  document.querySelectorAll(".research-list-item").forEach(button=>button.classList.toggle("active",button.querySelector("strong")?.textContent===item.name));
+ }catch(error){$("researchMessage").textContent="打开实验失败："+error.message}
+}
+$("createResearchExperiment").onclick=async()=>{
+ const name=$("researchName").value.trim(),objective=$("researchObjective").value.trim();
+ try{
+  const item=await api("/api/experiments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,objective})});
+  $("researchName").value="";$("researchObjective").value="";
+  $("researchMessage").textContent="实验已创建";
+  await refreshResearchExperiments(item.experiment_id);
+ }catch(error){$("researchMessage").textContent="创建实验失败："+error.message}
+};
+$("assignResearchRuns").onclick=async()=>{
+ if(!activeResearchExperimentId)return;
+ const selected=Array.from(document.querySelectorAll("#history .compare-run:checked")).map(input=>input.value);
+ if(!selected.length){$("researchMessage").textContent="请先在「实验记录」中勾选至少一个 Run";return}
+ const groupId=$("researchGroup").value;
+ try{
+  for(const runId of selected)await api("/api/experiments/"+activeResearchExperimentId+"/runs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:runId,group_id:groupId})});
+  $("researchMessage").textContent="已将 "+selected.length+" 个 Run 加入"+$("researchGroup").selectedOptions[0].textContent;
+  await refreshResearchExperiments(activeResearchExperimentId);
+ }catch(error){$("researchMessage").textContent="加入实验失败："+error.message}
+};
+$("exportResearchHtmlReport").onclick=()=>{
+ if(!latestResearchAnalysis)return;
+ const data=latestResearchAnalysis;
+ const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+ const rows=data.effects_vs_baseline.map(item=>"<tr><td>"+escapeHtml(item.group_label)+"</td><td>"+escapeHtml(item.label)+"</td><td>"+escapeHtml(item.unit)+"</td><td>"+escapeHtml(item.baseline_mean)+"</td><td>"+escapeHtml(item.candidate_mean)+"</td><td>"+escapeHtml(item.absolute_delta)+"</td><td>"+escapeHtml(item.percent_change===null?"不适用":item.percent_change+"%")+"</td></tr>").join("");
+ const groupRows=data.group_summaries.flatMap(group=>Object.values(group.channels).map(metric=>{
+  const spread=metric.run_mean_dispersion||{};
+  return "<tr><td>"+escapeHtml(group.label)+"</td><td>"+escapeHtml(metric.label)+"</td><td>"+escapeHtml(metric.unit)+"</td><td>"+escapeHtml(metric.run_count)+"</td><td>"+escapeHtml(metric.mean_of_run_means)+"</td><td>"+escapeHtml(spread.sample_stddev??"—")+"</td><td>"+escapeHtml(spread.standard_error??"—")+"</td><td>"+escapeHtml(spread.cv_percent===null||spread.cv_percent===undefined?"—":spread.cv_percent+"%")+"</td><td>"+escapeHtml(metric.mean_of_run_rms)+"</td></tr>";
+ })).join("");
+ const provenanceRows=data.groups.flatMap(group=>group.runs.map(run=>"<tr><td>"+escapeHtml(run.run_id)+"</td><td>"+escapeHtml(group.label)+"</td><td>"+escapeHtml(run.profile_name||"—")+"</td><td>"+escapeHtml(run.fault_name||"—")+"</td><td>"+escapeHtml(run.output_dt??"—")+"</td><td>"+escapeHtml(run.sample_count??"—")+"</td><td>"+escapeHtml(run.configuration_sha256||"历史 Run 无清单")+"</td><td>"+escapeHtml(run.reproducibility_manifest_sha256||"—")+"</td></tr>")).join("");
+ const provenanceSection="<h2>Run 清单与复现标识</h2><table><thead><tr><th>Run ID</th><th>分组</th><th>模型</th><th>故障</th><th>输出间隔</th><th>采样点</th><th>配置 SHA-256</th><th>复现清单 SHA-256</th></tr></thead><tbody>"+provenanceRows+"</tbody></table>";
+ const resamplingRows=(data.time_axis_compatibility?.resampling?.interpolation_error||[]).map(item=>"<tr><td>"+escapeHtml(item.run_id)+"</td><td>"+escapeHtml(item.channel)+"</td><td>"+escapeHtml(item.unit)+"</td><td>"+escapeHtml(item.leave_one_out_max_abs_residual)+"</td><td>"+escapeHtml(item.leave_one_out_rmse)+"</td><td>"+escapeHtml(item.residual_sample_count)+"</td></tr>").join("");
+ const resamplingSection=data.time_axis_compatibility?.resampling?.applied?"<h2>重采样误差诊断（留一法局部残差）</h2><p>方法："+escapeHtml(data.time_axis_compatibility.resampling.method)+"；目标间隔："+escapeHtml(data.time_axis_compatibility.resampling.target_dt_s)+" s；目标点数："+escapeHtml(data.time_axis_compatibility.resampling.target_sample_count)+"</p><table><thead><tr><th>Run</th><th>通道</th><th>单位</th><th>最大绝对残差</th><th>残差 RMSE</th><th>样本数</th></tr></thead><tbody>"+resamplingRows+"</tbody></table><p>"+escapeHtml(data.time_axis_compatibility.resampling.error_interpretation)+"</p>":"<p>未执行重采样：源时间轴满足严格兼容条件。</p>";
+ const report="<!doctype html><html lang='zh-CN'><meta charset='utf-8'><title>"+escapeHtml(data.name)+" - EHSS实验报告</title><style>body{font:14px/1.6 Arial,'Microsoft YaHei',sans-serif;max-width:1100px;margin:36px auto;color:#182634}h1,h2{color:#163e55}table{border-collapse:collapse;width:100%;margin:14px 0}th,td{border:1px solid #ccd5dc;padding:7px;text-align:left}th{background:#eef3f6}.note{background:#f3f6f8;padding:12px}</style><h1>"+escapeHtml(data.name)+"</h1><p>"+escapeHtml(data.objective)+"</p><h2>分析时间窗</h2><p>"+escapeHtml(data.analysis_window.start_time)+" ～ "+escapeHtml(data.analysis_window.end_time)+" s</p>"+provenanceSection+"<h2>相对基准组的效应量</h2><table><thead><tr><th>实验组</th><th>物理量</th><th>单位</th><th>基准均值</th><th>实验均值</th><th>绝对变化</th><th>变化百分比</th></tr></thead><tbody>"+rows+"</tbody></table><h2>采样时间轴与重采样</h2>"+resamplingSection+"<h2>分组指标与重复运行离散性</h2><table><thead><tr><th>实验组</th><th>物理量</th><th>单位</th><th>Run 数</th><th>Run 均值平均</th><th>Run 均值标准差</th><th>标准误</th><th>CV</th><th>Run RMS 平均</th></tr></thead><tbody>"+groupRows+"</tbody></table><h2>统计口径与限制</h2><div class='note'><p>"+escapeHtml(data.comparison_basis)+"</p><p>"+escapeHtml(data.consistency_basis)+"</p><p>"+escapeHtml(data.effect_basis)+"</p><p>采样时间轴："+escapeHtml(data.time_axis_compatibility?.resampling?.policy||"未提供")+"</p><ul>"+data.limitations.map(item=>"<li>"+escapeHtml(item)+"</li>").join("")+"</ul></div><p>本报告由 EHSS Workbench R2 根据已保存的实验 Run 生成。统计结果不等同于统计显著性或因果结论。</p></html>";
+ const blob=new Blob([report],{type:"text/html;charset=utf-8"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="EHSS_experiment_"+data.experiment_id+"_report.html";link.click();URL.revokeObjectURL(url);
+};
+async function refreshHistory(){try{const data=await api("/api/runs");if(!data.runs.length){$("history").className="empty";$("history").textContent="暂无历史运行";return}const table=document.createElement("table");table.innerHTML="<thead><tr><th>运行 ID</th><th>模型档案</th><th>工况 / 故障</th><th>时长</th><th>采样点</th><th>状态</th><th>对比</th><th></th></tr></thead>";const body=document.createElement("tbody");data.runs.forEach(run=>{const tr=document.createElement("tr");[run.run_id,run.profile_name,run.fault_name||"正常工况",run.stop_time+" s",Number(run.sample_count).toLocaleString(),run.status].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});const pickCell=document.createElement("td"),pick=document.createElement("input");pick.type="checkbox";pick.className="compare-run";pick.value=run.run_id;pickCell.appendChild(pick);tr.appendChild(pickCell);const td=document.createElement("td"),b=document.createElement("button");b.className="secondary";b.textContent="查看";b.onclick=async()=>{try{const data=await api("/api/runs/"+run.run_id);openRunResult(data)}catch(e){$("error").textContent=e.message}};td.appendChild(b);const csvLink=document.createElement("a");csvLink.href="/api/runs/"+run.run_id+"/csv";csvLink.textContent="CSV";csvLink.className="muted";csvLink.style.marginLeft="8px";const jsonLink=document.createElement("a");jsonLink.href="/api/runs/"+run.run_id+"/summary";jsonLink.textContent="摘要";jsonLink.className="muted";jsonLink.style.marginLeft="6px";const reportLink=document.createElement("a");reportLink.href="/api/runs/"+run.run_id+"/report";reportLink.textContent="报告";reportLink.className="muted";reportLink.style.marginLeft="6px";const reproducibilityLink=document.createElement("a");reproducibilityLink.href="/api/runs/"+run.run_id+"/reproducibility";reproducibilityLink.textContent="复现证据";reproducibilityLink.className="muted";reproducibilityLink.style.marginLeft="6px";const replayButton=document.createElement("button");replayButton.type="button";replayButton.className="secondary";replayButton.textContent="按原配置重跑";replayButton.style.marginLeft="8px";replayButton.onclick=async()=>{replayButton.disabled=true;replayButton.textContent="重跑中…";try{const replay=await api("/api/runs/"+run.run_id+"/replay",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});$("error").textContent="已按原始配置生成新 Run："+replay.run.run_id;openRunResult(replay);await refreshHistory()}catch(error){$("error").textContent="重跑失败："+error.message}finally{replayButton.disabled=false;replayButton.textContent="按原配置重跑"}};td.append(csvLink,jsonLink,reportLink,reproducibilityLink,replayButton);tr.appendChild(td);body.appendChild(tr)});table.appendChild(body);$("history").className="";$("history").innerHTML="";$("history").appendChild(table)}catch(e){$("history").textContent=e.message}}
 $("profile").onchange=()=>{$("profileHint").textContent=$("profile").value==="simscape"?"受控压力源与等效方向阀，用于轨迹对齐。":"启用非理想泵站和详细方向阀等诊断扩展模型。";for(const option of $("faultType").options){if(option.value.startsWith("pump_"))option.disabled=$("profile").value!=="diagnosis"}if($("profile").value!=="diagnosis"&&$("faultType").value.startsWith("pump_"))$("faultType").value="none"};
 $("commandProfile").onchange=()=>{$("stepEndField").style.display=["step","ramp"].includes($("commandProfile").value)?"block":"none"};
 $("run").onclick=async()=>{$("run").disabled=true;$("run").textContent="仿真运行中…";$("error").textContent="";try{const data=await api("/api/runs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({profile:$("profile").value,stop_time:$("stop").value,output_dt:$("dt").value,command_profile:$("commandProfile").value,command_start:$("commandStart").value,command_before:$("commandBefore").value,command_after:$("commandAfter").value,command_amplitude:$("commandAmplitude").value,command_frequency:$("commandFrequency").value,command_rate:$("commandRate").value,command_seed:Number($("commandSeed").value),fault_type:$("faultType").value,fault_profile:$("faultProfile").value,fault_start:$("faultStart").value,fault_end:$("faultEnd").value===""?null:$("faultEnd").value,fault_severity:$("faultSeverity").value})});document.querySelector('[data-result-tab="charts"]').click();render(data);await refreshHistory()}catch(e){$("error").textContent=e.message}finally{$("run").disabled=false;$("run").textContent="运行仿真"}};
 $("commandProfile").onchange();
 $("profile").onchange();
 $("refresh").onclick=refreshHistory;
+refreshResearchExperiments();
 
 (function setupConfigModal(){
  const modal=$("configModal"),aside=$("simulationConfig"),home=aside.parentElement;
@@ -731,6 +1177,7 @@ $("refresh").onclick=refreshHistory;
  const modelProfileSelect=$("modelProfileSelect");
  let modelOpened=false,modelData=null;
  const physicalParameters={}; // id -> value，仅保存与档案默认值不同的项
+ let activeParameterProfileId=null;
  function fmtParam(value){
   if(value===0)return "0";
   const abs=Math.abs(value);
@@ -739,26 +1186,35 @@ $("refresh").onclick=refreshHistory;
  }
  function paramField(param){
   const field=document.createElement("div");field.className="param-field";
+  const head=document.createElement("div");head.className="param-field__head";
   const label=document.createElement("label");label.textContent=param.name+" ";
-  const unit=document.createElement("span");unit.className="unit";unit.textContent=param.unit;
-  label.appendChild(unit);
+  const unit=document.createElement("span");unit.className="unit";unit.textContent=param.unit;label.appendChild(unit);
+  const reset=document.createElement("button");reset.type="button";reset.className="param-reset";reset.textContent="恢复默认";
   const input=document.createElement("input");input.type="number";input.step=param.step??"any";
   if(param.minimum!==null)input.min=param.minimum;
   if(param.maximum!==null)input.max=param.maximum;
-  input.value=fmtParam(param.default);
-  input.dataset.paramId=param.id;
-  if(physicalParameters[param.id]!==undefined&&physicalParameters[param.id]!==param.default){
-   input.value=fmtParam(physicalParameters[param.id]);field.classList.add("changed");
-  }
+  input.value=fmtParam(physicalParameters[param.id]??param.default);input.dataset.paramId=param.id;
+  const meta=document.createElement("div");meta.className="param-meta";
+  const defaultText=document.createElement("span");defaultText.textContent="默认值 "+fmtParam(param.default);
+  const rangeText=document.createElement("span");rangeText.textContent="建议范围 "+(param.minimum===null?"未限定":fmtParam(param.minimum))+" ～ "+(param.maximum===null?"未限定":fmtParam(param.maximum));
+  meta.append(defaultText,rangeText);
+  const updateChanged=()=>{
+   const changed=physicalParameters[param.id]!==undefined&&physicalParameters[param.id]!==param.default;
+   field.classList.toggle("changed",changed);reset.disabled=!changed;
+  };
   input.addEventListener("input",()=>{
+   activeParameterProfileId=null;
    const value=Number(input.value);
-   if(input.value===""||!Number.isFinite(value)){delete physicalParameters[param.id];field.classList.remove("changed");return}
-   if(Math.abs(value-param.default)<1e-15){delete physicalParameters[param.id];field.classList.remove("changed")}
-   else{physicalParameters[param.id]=value;field.classList.add("changed")}
-   refreshParamSummary();
+   if(input.value===""||!Number.isFinite(value)){delete physicalParameters[param.id];updateChanged();refreshParamSummary();return}
+   if((param.minimum!==null&&value<param.minimum)||(param.maximum!==null&&value>param.maximum)){
+    input.setCustomValidity("参数超出建议范围");input.reportValidity();return;
+   }
+   input.setCustomValidity("");
+   if(Math.abs(value-param.default)<1e-15)delete physicalParameters[param.id];else physicalParameters[param.id]=value;
+   updateChanged();refreshParamSummary();
   });
-  field.append(label,input);
-  return field;
+  reset.onclick=()=>{activeParameterProfileId=null;delete physicalParameters[param.id];input.value=fmtParam(param.default);input.setCustomValidity("");updateChanged();refreshParamSummary()};
+  head.append(label,reset);field.append(head,meta,input);updateChanged();return field;
  }
  function changedCount(group){
   return group.parameters.filter(p=>physicalParameters[p.id]!==undefined&&physicalParameters[p.id]!==p.default).length;
@@ -803,11 +1259,23 @@ $("refresh").onclick=refreshHistory;
   const section=document.createElement("section");section.className="param-group";
   const desc=document.createElement("div");desc.className="group-desc";desc.textContent=group.description;
   const grid=document.createElement("div");grid.className="param-grid";
-  group.parameters.forEach(param=>grid.appendChild(paramField(param)));
+  const query=($("modelParameterSearch")?.value||"").trim().toLowerCase();
+  group.parameters.filter(param=>!query||param.name.toLowerCase().includes(query)||String(param.id).includes(query)).forEach(param=>grid.appendChild(paramField(param)));
+  if(!grid.children.length){const empty=document.createElement("div");empty.className="empty";empty.textContent="当前部件没有匹配的物理参数。";grid.appendChild(empty)}
   section.append(desc,grid);
   paramGroups.appendChild(section);
   refreshParamSummary();
  }
+ window.openModelParameterGroup=async function(groupId){
+  try{
+   if(!modelOpened)await openModelModal();
+   else if(!modelData)await loadModelParameters(modelProfileSelect.value);
+   const group=modelData?.groups.find(item=>item.id===groupId);
+   if(!group){modelMsg.textContent="未找到该部件的物理参数组："+groupId;return}
+   renderActiveGroup(groupId);
+   $("modelGroupSelect").value=groupId;
+  }catch(error){modelMsg.textContent="打开部件参数失败："+error.message}
+ };
  function renderModelParameters(data){
   modelData=data;
   renderActiveGroup();
@@ -817,23 +1285,77 @@ $("refresh").onclick=refreshHistory;
   try{
    const data=await api("/api/model/parameters?profile="+encodeURIComponent(profile));
    renderModelParameters(data);
-  }catch(e){modelMsg.textContent="加载参数失败："+e.message}
+   return data;
+  }catch(e){modelMsg.textContent="加载参数失败："+e.message;throw e}
  }
  function openModelModal(){
   if(!modelOpened){modelModal.classList.add("open");document.body.style.overflow="hidden";modelOpened=true}
   modelProfileSelect.value=$("profile").value;
-  loadModelParameters(modelProfileSelect.value);
+  return loadModelParameters(modelProfileSelect.value);
  }
  function closeModelModal(){
   if(!modelOpened)return;
   modelModal.classList.remove("open");document.body.style.overflow="";modelOpened=false;
  }
+ $("modelParameterSearch").addEventListener("input",()=>{if(modelData)renderActiveGroup()});
  $("modelModalClose").onclick=closeModelModal;
  $("modelModalDone").onclick=closeModelModal;
  modelModal.addEventListener("click",event=>{if(event.target===modelModal)closeModelModal()});
- modelProfileSelect.onchange=()=>loadModelParameters(modelProfileSelect.value);
+ modelProfileSelect.onchange=()=>{activeParameterProfileId=null;loadModelParameters(modelProfileSelect.value)};
+ async function refreshSavedParameterProfiles(selectId=""){
+  const select=$("savedParameterProfiles");
+  try{
+   const data=await api("/api/parameter-profiles");
+   select.replaceChildren();
+   const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="已保存配置档案";select.appendChild(placeholder);
+   data.profiles.forEach(item=>{
+    const option=document.createElement("option");option.value=item.profile_id;
+    option.textContent=item.name+" · "+item.model_profile+" · "+item.parameter_count+" 项";
+    select.appendChild(option);
+   });
+   if(selectId)select.value=selectId;
+   $("loadParameterProfile").disabled=!select.value;
+   $("deleteParameterProfile").disabled=!select.value;
+  }catch(error){modelMsg.textContent="读取配置档案失败："+error.message}
+ }
+ $("savedParameterProfiles").onchange=()=>{
+  const enabled=!!$("savedParameterProfiles").value;
+  $("loadParameterProfile").disabled=!enabled;$("deleteParameterProfile").disabled=!enabled;
+ };
+ $("saveParameterProfile").onclick=async()=>{
+  const name=window.prompt("为当前物理参数配置命名（最多 64 个字符）：");
+  if(name===null)return;
+  try{
+   const saved=await api("/api/parameter-profiles",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({name,model_profile:modelProfileSelect.value,physical_parameters:Object.assign({},physicalParameters)})});
+   activeParameterProfileId=saved.profile_id;
+   await refreshSavedParameterProfiles(saved.profile_id);
+   modelMsg.textContent="配置档案已保存："+saved.name+"（"+saved.parameter_count+" 项覆盖）";
+  }catch(error){modelMsg.textContent="保存配置失败："+error.message}
+ };
+ $("loadParameterProfile").onclick=async()=>{
+  const id=$("savedParameterProfiles").value;if(!id)return;
+  try{
+   const saved=await api("/api/parameter-profiles/"+encodeURIComponent(id));
+   modelProfileSelect.value=saved.model_profile;
+   await loadModelParameters(saved.model_profile);
+   activeParameterProfileId=saved.profile_id;
+   Object.keys(physicalParameters).forEach(key=>delete physicalParameters[key]);
+   Object.entries(saved.physical_parameters||{}).forEach(([key,value])=>{physicalParameters[key]=value});
+   renderModelParameters(modelData);
+   modelMsg.textContent="已加载配置："+saved.name+"（"+saved.parameter_count+" 项覆盖）";
+  }catch(error){modelMsg.textContent="加载配置失败："+error.message}
+ };
+ $("deleteParameterProfile").onclick=async()=>{
+  const id=$("savedParameterProfiles").value;if(!id)return;
+  if(!window.confirm("确定删除所选参数配置档案？"))return;
+  try{await api("/api/parameter-profiles/"+encodeURIComponent(id),{method:"DELETE"});await refreshSavedParameterProfiles();modelMsg.textContent="配置档案已删除"}
+  catch(error){modelMsg.textContent="删除配置失败："+error.message}
+ };
+ refreshSavedParameterProfiles();
  $("modelModalReset").onclick=()=>{
   for(const key of Object.keys(physicalParameters))delete physicalParameters[key];
+  activeParameterProfileId=null;
   if(modelData)renderModelParameters(modelData);
   modelMsg.textContent="已恢复档案默认值";
  };
@@ -843,6 +1365,7 @@ $("refresh").onclick=refreshHistory;
   if(url==="/api/runs"&&options&&options.body){
    const body=JSON.parse(options.body);
    body.physical_parameters=Object.assign({},physicalParameters);
+   body.parameter_profile_id=activeParameterProfileId;
    options.body=JSON.stringify(body);
   }
   return originalApi(url,options);
@@ -924,12 +1447,12 @@ $("refreshDatasets").onclick=refreshDatasets;
 let explorerData=null;
 let explorerMetaBase="";
 let explorerRequest=0;
-async function openDatasetExplorer(datasetId){
+async function openDatasetExplorer(datasetId,scenarioId=null){
  $("explorerDataset").value=datasetId;
- await loadExplorerScenarios();
+ await loadExplorerScenarios(scenarioId);
  document.getElementById("datasetExplorer").scrollIntoView({behavior:"smooth",block:"start"});
 }
-async function loadExplorerScenarios(){
+async function loadExplorerScenarios(preferredScenarioId=null){
  const id=$("explorerDataset").value;
  ++explorerRequest; explorerData=null; $("explorerChannel").disabled=true; $("explorerChart").getContext("2d").clearRect(0,0,$("explorerChart").width,$("explorerChart").height);
  $("explorerScenario").innerHTML="<option value=''>正在读取场景…</option>";
@@ -940,6 +1463,7 @@ async function loadExplorerScenarios(){
   $("explorerScenario").innerHTML="";
   data.scenarios.forEach(item=>{const option=document.createElement("option");option.value=item.scenario_id;option.textContent=item.scenario_id+" · "+item.split+" · "+item.sample_count+" 点";$("explorerScenario").appendChild(option)});
   $("explorerScenario").disabled=false;
+  if(preferredScenarioId&&Array.from($("explorerScenario").options).some(option=>option.value===preferredScenarioId))$("explorerScenario").value=preferredScenarioId;
   await loadExplorerScenario();
  }catch(e){$("explorerMeta").textContent=e.message}
 }
@@ -991,6 +1515,7 @@ function resizeLiveCharts(){
 let liveHistory=[];
 function paintLive(snapshot,state){
  if(!snapshot)return;
+ updateComponentTelemetry(snapshot);
  $("liveTime").textContent=Number(snapshot.time).toFixed(3)+" s";
  $("livePosition").textContent=fmt(snapshot.position)+" m";
  $("livePressure").textContent=(snapshot.pressure_a/1e6).toFixed(3)+" / "+(snapshot.pressure_b/1e6).toFixed(3)+" MPa";

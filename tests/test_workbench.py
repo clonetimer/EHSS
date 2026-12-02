@@ -19,9 +19,9 @@ PORT = int(os.environ.get("EHSS_WORKBENCH_TEST_PORT", "18765"))
 BASE = f"http://127.0.0.1:{PORT}"
 
 
-def request(path: str, payload: dict | None = None) -> dict:
+def request(path: str, payload: dict | None = None, method: str | None = None) -> dict:
     data = None if payload is None else json.dumps(payload).encode("utf-8")
-    req = Request(BASE + path, data=data, headers={"Content-Type": "application/json"})
+    req = Request(BASE + path, data=data, headers={"Content-Type": "application/json"}, method=method)
     with urlopen(req, timeout=90) as response:
         return json.loads(response.read().decode("utf-8"))
 
@@ -44,6 +44,30 @@ def main() -> int:
             except (URLError, TimeoutError):
                 time.sleep(0.25)
         assert capabilities is not None, "workbench server did not become ready"
+
+        saved_profile = request("/api/parameter-profiles", {
+            "name": "E2E valve baseline", "model_profile": "simscape",
+            "physical_parameters": {"0": 2.5e-8, "45": 12.5},
+        }, method="POST")
+        assert saved_profile["schema_version"] == "ehss-parameter-profile/1.0"
+        assert saved_profile["parameter_count"] == 2
+        loaded_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"])
+        assert loaded_profile["physical_parameters"] == {"0": 2.5e-8, "45": 12.5}
+        listed_profiles = request("/api/parameter-profiles")
+        assert any(item["profile_id"] == saved_profile["profile_id"] for item in listed_profiles["profiles"])
+        try:
+            request("/api/parameter-profiles", {
+                "name": "Invalid range", "model_profile": "simscape",
+                "physical_parameters": {"0": 1.0},
+            }, method="POST")
+            raise AssertionError("out-of-range physical parameter profile must be rejected")
+        except HTTPError as error:
+            assert error.code == 400
+        device_registry = request("/api/device-registry")
+        assert device_registry["schema_version"] == "ehss-workbench-device-registry/1.0"
+        assert len(device_registry["components"]) == 8
+        assert len(device_registry["subsystems"]) == 5
+        assert all(component["id"] and component["telemetry"] is not None for component in device_registry["components"])
         assert capabilities["ready"], capabilities.get("error")
         assert capabilities["engine"] == "EHSS C++ Thermal Liquid DAE"
         assert capabilities["fault_injection"] is True
@@ -52,7 +76,156 @@ def main() -> int:
         result = request("/api/runs", {
             "profile": "simscape", "stop_time": 0.05, "output_dt": 0.005,
             "command_profile": "step", "command_start": 0.01,
+            "parameter_profile_id": saved_profile["profile_id"],
+            "physical_parameters": saved_profile["physical_parameters"],
         })
+        assert result["run"]["parameter_profile_id"] == saved_profile["profile_id"]
+        assert result["run"]["parameter_profile_name"] == saved_profile["name"]
+        run = result["run"]
+        assert run["configuration_sha256"]
+        reproducibility = request("/api/runs/" + run["run_id"] + "/reproducibility")
+        assert reproducibility["integrity_ok"] is True
+        assert reproducibility["manifest"]["schema_version"] == "ehss-run-reproducibility/1.0"
+        assert reproducibility["manifest"]["configuration"]["excitation"]["seed"] == 12345
+        assert len(reproducibility["manifest"]["engine"]["sha256"]) == 64
+        assert all(item["matches"] for item in reproducibility["artifacts"])
+        assert reproducibility["manifest_matches_run_record"] is True
+        research = request("/api/experiments", {
+            "name": "E2E valve fault comparison",
+            "objective": "Verify component-level fault response against baseline.",
+        }, method="POST")
+        assert research["schema_version"] == "ehss-research-experiment/1.0"
+        assert len(research["groups"]) == 4
+        assigned = request("/api/experiments/" + research["experiment_id"] + "/runs", {
+            "run_id": run["run_id"], "group_id": "baseline",
+        }, method="POST")
+        assert run["run_id"] in assigned["group"]["run_ids"]
+        deleted_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"], method="DELETE")
+        assert deleted_profile["deleted"] == saved_profile["profile_id"]
+        source_csv = ROOT / "results" / "workbench" / run["run_id"] / "thermal_liquid_network.csv"
+        source_csv_bytes = source_csv.read_bytes()
+        try:
+            source_csv.write_bytes(source_csv_bytes + b"\n")
+            try:
+                request("/api/runs/" + run["run_id"] + "/replay", {}, method="POST")
+                raise AssertionError("replay must reject a source Run with modified output files")
+            except HTTPError as error:
+                assert error.code == 400
+                assert "完整性校验失败" in error.read().decode("utf-8", "replace")
+        finally:
+            source_csv.write_bytes(source_csv_bytes)
+        replicate_result = request("/api/runs/" + run["run_id"] + "/replay", {}, method="POST")
+        replicate_run = replicate_result["run"]
+        assert replicate_run["replayed_from_run_id"] == run["run_id"]
+        replicate_evidence = request("/api/runs/" + replicate_run["run_id"] + "/reproducibility")
+        assert replicate_evidence["integrity_ok"] is True
+        assert replicate_evidence["manifest"]["replay_source"]["run_id"] == run["run_id"]
+        assert replicate_evidence["manifest"]["configuration"]["physical_parameters"] == reproducibility["manifest"]["configuration"]["physical_parameters"]
+        assert replicate_evidence["manifest"]["artifacts"]["thermal_liquid_network.csv"]["sha256"] == reproducibility["manifest"]["artifacts"]["thermal_liquid_network.csv"]["sha256"]
+        request("/api/experiments/" + research["experiment_id"] + "/runs", {
+            "run_id": replicate_run["run_id"], "group_id": "baseline",
+        }, method="POST")
+        fault_run_result = request("/api/runs", {
+            "profile": "simscape", "stop_time": 0.05, "output_dt": 0.005,
+            "command_profile": "step", "command_start": 0.01,
+            "fault_type": "valve_internal_leakage", "fault_profile": "step",
+            "fault_start": 0.01, "fault_end": 0.04, "fault_severity": 0.35,
+        })
+        fault_run = fault_run_result["run"]
+        request("/api/experiments/" + research["experiment_id"] + "/runs", {
+            "run_id": fault_run["run_id"], "group_id": "fault",
+        }, method="POST")
+        try:
+            analysis = request("/api/experiments/" + research["experiment_id"] + "/analysis")
+        except HTTPError as error:
+            raise AssertionError("experiment analysis failed: " + error.read().decode("utf-8", "replace")) from error
+        assert analysis["experiment_id"] == research["experiment_id"]
+        assert analysis["time_axis_compatibility"]["compatible"] is True
+        assert all(item["compatible"] for item in analysis["time_axis_compatibility"]["runs"])
+        assert len(analysis["groups"]) == 4
+        assert analysis["consistency"]
+        assert all(item["compatible_with_baseline"] for item in analysis["consistency"])
+        assert "every original CSV sample" in analysis["comparison_basis"]
+        assert "full-rate raw CSV" not in analysis["limitations"][0]
+        assert all(run_item["analysis_sample_count_source"] == "thermal_liquid_network.csv"
+                   for group in analysis["groups"] for run_item in group["runs"])
+        assert all(run_item["configuration_sha256"] and run_item["reproducibility_manifest_sha256"]
+                   for group in analysis["groups"] for run_item in group["runs"])
+        fault_consistency = next(item for item in analysis["consistency"] if item["run_id"] == fault_run["run_id"])
+        assert fault_consistency["compatible_with_baseline"] is True
+        windowed_analysis = request("/api/experiments/" + research["experiment_id"] + "/analysis?start_time=0.01&end_time=0.04&steady_start=0.02&steady_end=0.04")
+        assert windowed_analysis["analysis_window"] == {"start_time": 0.01, "end_time": 0.04}
+        assert windowed_analysis["steady_window"] == {"start_time": 0.02, "end_time": 0.04}
+        assert windowed_analysis["steady_group_summaries"]
+        steady_baseline = next(item for item in windowed_analysis["steady_group_summaries"] if item["id"] == "baseline")
+        assert steady_baseline["channels"]["position"]["run_count"] == 2
+        assert steady_baseline["channels"]["position"]["run_mean_dispersion"]["sample_stddev"] is not None
+        try:
+            request("/api/experiments/" + research["experiment_id"] + "/analysis?start_time=0.01&end_time=0.04&steady_start=0.00&steady_end=0.02")
+            raise AssertionError("steady window outside analysis interval must be rejected")
+        except HTTPError as error:
+            assert error.code == 400
+        baseline_summary = next(item for item in analysis["group_summaries"] if item["id"] == "baseline")
+        assert "position" in baseline_summary["channels"]
+        assert "mean_of_run_means" in baseline_summary["channels"]["position"]
+        assert baseline_summary["channels"]["position"]["run_count"] == 2
+        assert baseline_summary["channels"]["position"]["run_mean_dispersion"]["standard_error"] is not None
+        assert baseline_summary["channels"]["position"]["run_mean_dispersion"]["dispersion_status"] == "descriptive"
+        assert "parameter_differences" in analysis and "effects_vs_baseline" in analysis
+        fault_delta = next(item for item in analysis["parameter_differences"] if item["run_id"] == fault_run["run_id"])
+        assert fault_delta["fault_changed"] is True
+        assert fault_delta["fault_type"] == "valve_internal_leakage"
+        position_effect = next(item for item in analysis["effects_vs_baseline"] if item["group_id"] == "fault" and item["channel"] == "position")
+        assert position_effect["absolute_delta"] == position_effect["candidate_mean"] - position_effect["baseline_mean"]
+        assert position_effect["percent_change_status"] in ("available", "baseline_near_zero")
+        assert any("Group summaries weight each Run equally" in item for item in analysis["limitations"])
+        assert "display charts remain downsampled" in analysis["comparison_basis"].lower()
+        assert "No confidence intervals or statistical significance tests are computed." in analysis["limitations"]
+        listed_experiments = request("/api/experiments")
+        assert any(item["experiment_id"] == research["experiment_id"] for item in listed_experiments["experiments"])
+        loaded_experiment = request("/api/experiments/" + research["experiment_id"])
+        assert loaded_experiment["groups"][0]["run_ids"] == [run["run_id"], replicate_run["run_id"]]
+        try:
+            request("/api/experiments/" + research["experiment_id"] + "/runs", {
+                "run_id": "doesnotexist123", "group_id": "fault",
+            }, method="POST")
+            raise AssertionError("unknown run assignment must be rejected")
+        except HTTPError as error:
+            assert error.code == 404
+
+        mismatched_run = request("/api/runs", {
+            "profile": "simscape", "stop_time": 0.05, "output_dt": 0.004,
+            "command_profile": "step", "command_start": 0.01,
+        })["run"]
+        request("/api/experiments/" + research["experiment_id"] + "/runs", {
+            "run_id": mismatched_run["run_id"], "group_id": "parameter",
+        }, method="POST")
+        try:
+            request("/api/experiments/" + research["experiment_id"] + "/analysis")
+            raise AssertionError("incompatible sampling grids must be rejected")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "采样时间轴" in error.read().decode("utf-8", "replace")
+        resampled_analysis = request(
+            "/api/experiments/" + research["experiment_id"] + "/analysis?resample_dt=0.005"
+        )
+        resampling = resampled_analysis["time_axis_compatibility"]["resampling"]
+        assert resampled_analysis["time_axis_compatibility"]["compatible"] is True
+        assert resampling["applied"] is True
+        assert resampling["method"] == "piecewise_linear"
+        assert resampling["target_dt_s"] == 0.005
+        assert resampling["target_sample_count"] >= 2
+        assert resampling["interpolation_error"]
+        assert "not a rigorous error bound" in resampling["error_interpretation"]
+        assert any("does not create new physical information" in item for item in resampled_analysis["limitations"])
+        assert resampled_analysis["analysis_window"]["end_time"] == 0.05
+        try:
+            request("/api/experiments/" + research["experiment_id"] + "/analysis?resample_dt=0.002")
+            raise AssertionError("resampling must reject upsampling")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "不得小于最粗源采样间隔" in error.read().decode("utf-8", "replace")
+
         run = result["run"]
         assert run["status"] == "completed"
         assert run["finite"] is True
@@ -72,6 +245,21 @@ def main() -> int:
         assert sine["run"]["profile"] == "diagnosis"
         assert sine["run"]["command_profile"] == "sine"
         assert len(sine["series"]["command"]["values"]) == len(sine["time"])
+        fault_experiment = request("/api/runs", {
+            "profile": "diagnosis", "stop_time": 0.05, "output_dt": 0.005,
+            "command_profile": "step", "command_start": 0.01,
+            "fault_type": "valve_internal_leakage", "fault_profile": "step",
+            "fault_start": 0.01, "fault_end": 0.04, "fault_severity": 0.4,
+        })
+        assert fault_experiment["run"]["fault_type"] == "valve_internal_leakage"
+        valve_experiments = request("/api/components/valve/experiments")
+        assert valve_experiments["status"] == "historical_fault_experiment"
+        assert valve_experiments["related_runs"][0]["run_id"] == fault_experiment["run"]["run_id"]
+        assert valve_experiments["related_runs"][0]["match"] == "fault"
+        cylinder_experiments = request("/api/components/cylinder/experiments")
+        assert cylinder_experiments["status"] == "no_related_experiment"
+        assert "不代表当前设备实时故障状态" in valve_experiments["status_scope"]
+
         comparison = request("/api/compare", {"run_ids": [run["run_id"], sine["run"]["run_id"]]})
         assert len(comparison["runs"]) == 2
         assert comparison["runs"][0]["series"]["position"]["unit"] == "m"
@@ -110,6 +298,7 @@ def main() -> int:
             assert "EHSS 电液伺服系统仿真实验报告" in report
             assert "主要物理量统计" in report
             assert "不代表真实设备标定" in report
+            assert "配置 SHA-256" in report and "原始 CSV SHA-256" in report
 
         try:
             request("/api/datasets", {"mode": "classification", "stop_time": 0.05, "output_dt": 0.01})
@@ -138,6 +327,24 @@ def main() -> int:
         assert audit["truth_values_finite"] is True
         assert audit["task_profiles"] == {"step": 1}
         assert "measurement_position_m" in audit["measurement_valid_ratio"]
+        linked_dataset_response = request("/api/datasets", {
+            "mode": "default", "stop_time": 0.05, "output_dt": 0.005,
+            "scenario_id": "valve_leakage_050_task_step",
+        })
+        linked_dataset_id = linked_dataset_response["dataset_id"]
+        linked_dataset = None
+        for _ in range(120):
+            linked_dataset = request("/api/datasets/" + linked_dataset_id)
+            if linked_dataset["status"] in ("completed", "failed"):
+                break
+            time.sleep(0.25)
+        assert linked_dataset is not None and linked_dataset["status"] == "completed", linked_dataset
+        linked_scenarios = request("/api/components/valve/datasets")
+        assert linked_scenarios["scenario_count"] >= 1
+        assert any(item["dataset_id"] == linked_dataset_id and item["scenario_id"] == "valve_leakage_050_task_step"
+                   for item in linked_scenarios["related_scenarios"])
+        assert request("/api/components/cylinder/datasets")["scenario_count"] == 0
+
         scenario_list = request("/api/datasets/" + dataset_id + "/scenarios")
         assert len(scenario_list["scenarios"]) == 1
         scenario_path = "/api/datasets/" + dataset_id + "/scenarios/normal_000_task_step"
@@ -204,6 +411,40 @@ def main() -> int:
         assert '.live-embed .live-workspace{height:auto' in ui
         assert '.config-tab-content{flex:1 1 auto;min-height:0;overflow:auto' in ui
         assert 'id="hydraulicSchematic"' in ui
+        assert 'id="componentTelemetry"' in ui
+        assert 'id="componentParameters"' in ui
+        assert 'id="componentHistory"' in ui
+        assert 'id="componentDatasets"' in ui
+        assert 'id="modelParameterSearch"' in ui
+        assert 'data-tab="researchTab"' in ui
+        assert 'id="researchName"' in ui
+        assert 'id="createResearchExperiment"' in ui
+        assert 'id="assignResearchRuns"' in ui
+        assert 'id="analyzeResearchExperiment"' in ui
+        assert 'id="researchAnalysis"' in ui
+        assert '实验自变量差异（相对首个基准 Run）' in ui
+        assert '相对基准组的物理量变化' in ui
+        assert 'baseline_near_zero' in (ROOT / "workbench" / "server.py").read_text(encoding="utf-8")
+        assert '/api/experiments/"+encodeURIComponent(activeResearchExperimentId)+"/analysis' in ui
+        assert 'api("/api/experiments"' in ui
+        assert 'api("/api/experiments/"+activeResearchExperimentId+"/runs"' in ui
+        assert 'id="savedParameterProfiles"' in ui
+        assert 'id="saveParameterProfile"' in ui
+        assert 'id="loadParameterProfile"' in ui
+        assert 'id="deleteParameterProfile"' in ui
+        assert 'api("/api/parameter-profiles"' in ui
+        assert 'param-meta' in ui and '建议范围' in ui and '默认值' in ui
+        assert 'param-reset' in ui and '恢复默认' in ui
+        assert 'api("/api/components/"+encodeURIComponent(componentId)+"/datasets")' in ui
+        assert 'loadComponentDatasets(id)' in ui
+        assert 'api("/api/components/"+encodeURIComponent(componentId)+"/datasets")' in ui
+        assert 'loadComponentExperiments(id)' in ui
+        assert 'api("/api/components/"+encodeURIComponent(componentId)+"/experiments")' in ui
+        assert 'view.onclick=async()=>{try{const result=await api("/api/runs/"+run.run_id);window.openRunResult(result)}' in ui
+        assert 'window.openModelParameterGroup=async function(groupId)' in ui
+        assert 'updateComponentTelemetry(snapshot)' in ui
+        assert 'loadDeviceRegistry();' in ui
+        assert 'api("/api/device-registry")' in ui
         assert 'id="pistonGroup"' in ui
         assert 'id="valveSpool"' in ui
         assert 'id="simulationConfig"' in ui
@@ -268,6 +509,19 @@ def main() -> int:
                 break
             time.sleep(0.05)
         assert stopped is not None and stopped["status"] == "stopped", stopped
+
+        run_csv = ROOT / "results" / "workbench" / run["run_id"] / "thermal_liquid_network.csv"
+        original_csv = run_csv.read_bytes()
+        try:
+            run_csv.write_bytes(original_csv + b"\n")
+            tampered = request("/api/runs/" + run["run_id"] + "/reproducibility")
+            assert tampered["integrity_ok"] is False
+            csv_check = next(item for item in tampered["artifacts"] if item["artifact"] == "thermal_liquid_network.csv")
+            assert csv_check["exists"] is True and csv_check["matches"] is False
+        finally:
+            run_csv.write_bytes(original_csv)
+        restored = request("/api/runs/" + run["run_id"] + "/reproducibility")
+        assert restored["integrity_ok"] is True
         print("EHSS Workbench end-to-end smoke test: PASS")
         return 0
     finally:

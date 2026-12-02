@@ -7,6 +7,30 @@ on:
     branches: [main]
 
 jobs:
+  runner-diagnostic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    steps:
+      - name: Runner allocation diagnostic
+        run: echo "EHSS runner diagnostic started successfully"
+      - name: Print Windows runner identity
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Write-Output "OS=$env:RUNNER_OS"
+          Write-Output "ARCH=$env:PROCESSOR_ARCHITECTURE"
+          Write-Output "TEMP=$env:RUNNER_TEMP"
+      - name: Print Linux runner identity
+        if: runner.os == 'Linux'
+        run: |
+          echo "OS=$RUNNER_OS"
+          uname -a
+          df -h
+
   release-and-workbench:
     strategy:
       fail-fast: false
@@ -33,7 +57,9 @@ jobs:
         with:
           node-version: 22
       - name: Python syntax check
-        run: python -m py_compile workbench/server.py tests/test_workbench.py
+        run: python -m py_compile workbench/server.py tests/test_workbench.py tests/test_workbench_ui_r2.py
+      - name: Workbench UI R2 foundation contract
+        run: python tests/test_workbench_ui_r2.py
       - name: Linux launcher syntax check
         if: runner.os == 'Linux'
         run: bash -n workbench/start_workbench.sh

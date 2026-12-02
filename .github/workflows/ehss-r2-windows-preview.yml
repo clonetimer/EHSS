@@ -1,0 +1,102 @@
+name: EHSS R2 Windows Preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/workbench-ui-r2]
+  pull_request:
+    branches: [main]
+
+jobs:
+  windows-preview:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python for source validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Configure native build
+        shell: pwsh
+        run: cmake -S . -B build -A x64 -DEHSS_BUILD_TESTS=ON -DEHSS_BUILD_SHARED=ON -DEHSS_BUILD_BENCHMARK=OFF
+      - name: Build native engine
+        run: cmake --build build --config Release --parallel 2
+      - name: Native tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Source workbench tests
+        shell: pwsh
+        run: |
+          python -m py_compile workbench/server.py tests/test_workbench.py tests/test_workbench_ui_r2.py
+          python tests/test_workbench_ui_r2.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/test_workbench.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Assemble portable Windows package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $PWD 'preview/EHSS-R2'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          New-Item -ItemType Directory -Force (Join-Path $stage 'build') | Out-Null
+          cmake --install build --config Release --prefix (Join-Path $stage 'build')
+          if ($LASTEXITCODE -ne 0) { throw 'CMake install failed' }
+          foreach ($name in @('ehss_tl_cli.exe','ehss_dataset_cli.exe','ehss.dll')) {
+            if (-not (Test-Path (Join-Path $stage "build/bin/$name"))) { throw "Installed native file missing: $name" }
+          }
+          $workbenchDest = Join-Path $stage 'workbench'
+          $schemaDest = Join-Path $stage 'schemas'
+          New-Item -ItemType Directory -Force $workbenchDest | Out-Null
+          New-Item -ItemType Directory -Force $schemaDest | Out-Null
+          Copy-Item (Join-Path $PWD 'workbench/*') $workbenchDest -Recurse -Force
+          Copy-Item (Join-Path $PWD 'schemas/*') $schemaDest -Recurse -Force
+          if (-not (Test-Path (Join-Path $workbenchDest 'parameters.py'))) { throw 'Package assembly missed workbench/parameters.py' }
+          if (-not (Test-Path (Join-Path $workbenchDest 'server.py'))) { throw 'Package assembly missed workbench/server.py' }
+          if (-not (Test-Path (Join-Path $workbenchDest 'static/index.html'))) { throw 'Package assembly missed workbench/static/index.html' }
+          New-Item -ItemType Directory -Force (Join-Path $stage 'tests') | Out-Null
+          Copy-Item tests/test_workbench.py (Join-Path $stage 'tests/test_workbench.py')
+          Copy-Item packaging/windows-preview/* $stage -Recurse
+          Copy-Item docs/WORKBENCH_R2_ACCEPTANCE_MATRIX.md (Join-Path $stage 'TEST_CHECKLIST.md')
+          $pyZip = Join-Path $env:RUNNER_TEMP 'python-3.11.9-embed-amd64.zip'
+          Invoke-WebRequest 'https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip' -OutFile $pyZip
+          $pyDir = Join-Path $stage 'runtime/python'
+          New-Item -ItemType Directory -Force $pyDir | Out-Null
+          Expand-Archive $pyZip $pyDir -Force
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw 'vswhere.exe not found; cannot locate the MSVC runtime' }
+          $vsPath = & $vswhere -latest -products '*' -property installationPath
+          if (-not $vsPath) { throw 'Visual Studio installation not found' }
+          $redistRoot = Join-Path $vsPath 'VC/Redist/MSVC'
+          $crtDir = Get-ChildItem $redistRoot -Directory | Sort-Object Name -Descending | ForEach-Object {
+            $candidate = Join-Path $_.FullName 'x64/Microsoft.VC143.CRT'
+            if (Test-Path $candidate) { Get-Item $candidate }
+          } | Select-Object -First 1
+          if (-not $crtDir) { throw 'MSVC x64 runtime DLL directory not found' }
+          $crtDlls = Get-ChildItem $crtDir.FullName -Filter '*.dll'
+          if (-not ($crtDlls.Name -contains 'vcruntime140.dll') -or -not ($crtDlls.Name -contains 'msvcp140.dll')) {
+            throw 'Required MSVC runtime DLLs are missing from the runner'
+          }
+          foreach ($dll in $crtDlls) {
+            Copy-Item $dll.FullName $pyDir
+            Copy-Item $dll.FullName (Join-Path $stage 'build/bin')
+          }
+          $version = @{ commit=$env:GITHUB_SHA; run_id=$env:GITHUB_RUN_ID; platform='windows-x64'; python='3.11.9-embedded' }
+          $version | ConvertTo-Json | Set-Content (Join-Path $stage 'VERSION.json') -Encoding utf8
+          $out = Join-Path $PWD 'preview/EHSS-R2-Windows-x64.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $out -Force
+          $extract = Join-Path $PWD 'preview/extracted'
+          Expand-Archive $out $extract -Force
+          Push-Location $extract
+          try {
+            & (Join-Path $extract 'runtime/python/python.exe') preview_selftest.py
+            if ($LASTEXITCODE -ne 0) { throw 'Extracted ZIP self-test failed' }
+          } finally { Pop-Location }
+          (Get-FileHash $out -Algorithm SHA256).Hash | Set-Content (Join-Path $PWD 'preview/SHA256.txt')
+      - name: Upload Windows Preview ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: EHSS-R2-Windows-x64
+          path: |
+            preview/EHSS-R2-Windows-x64.zip
+            preview/SHA256.txt
+          if-no-files-found: error
+          retention-days: 14

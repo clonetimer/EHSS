@@ -26,6 +26,24 @@ py workbench/server.py --build-dir build-release
 
 浏览器打开 http://127.0.0.1:8765 。
 
+## UI R2 产品化升级
+
+R2-D 科研实验工作空间支持创建实验项目、填写研究目标，并将历史 Run 手动加入基准组、故障组、参数变化组或消融组；实验只引用原始 Run ID，不复制仿真数据。新增实验一致性检查与多 Run 指标汇总：对照首个基准 Run 检查模型/时长/采样间隔/激励配置，并汇总通道 min/max/mean/RMS。科研统计直接读取原始 `thermal_liquid_network.csv` 全部采样行；图表仍使用降采样序列以控制浏览器负载。分组统计对 Run 等权，不提供置信区间或显著性检验。
+
+R2-B 首批设备联动：`/api/device-registry` 提供部件/分系统映射；设备选中状态联动部件参数组入口与现有 C++ 连续会话遥测。部件没有独立遥测时会明确说明，不填充模拟数值。
+
+R2 在独立分支推进，不改变 R1 正式版。设计计划见 [WORKBENCH_UI_R2_PLAN.md](../docs/WORKBENCH_UI_R2_PLAN.md)，设计规范见 [WORKBENCH_UI_DESIGN_SYSTEM_R2.md](../docs/WORKBENCH_UI_DESIGN_SYSTEM_R2.md)。设备部件与分系统映射以 [device_registry.json](device_registry.json) 为基线；参数组映射复用 `workbench/parameters.py`。
+
+科研实验分析从原始 `thermal_liquid_network.csv` 的全部采样行计算指标；交互图表使用降采样序列以控制浏览器负载。多 Run 时间轴默认执行兼容性检查；只有研究者显式指定重采样间隔时才执行分段线性插值，并展示留一法局部残差诊断。分组统计按 Run 等权，提供重复运行的样本标准差、标准误和 CV 等描述性指标，不提供置信区间或显著性检验。
+
+每个成功 Run 自动保存 `reproducibility.json`，记录模型、参数、激励、随机种子、故障配置、仿真 CLI 哈希、运行时平台信息，以及原始 CSV/摘要 JSON 的 SHA-256。可通过 `/api/runs/{run_id}/reproducibility` 核验完整性。科研实验分析与 HTML 实验报告列出 Run ID、实验分组、模型/故障/采样摘要和配置/清单哈希。
+
+运行历史支持“按原配置重跑”：服务端先校验源 Run 的清单、配置哈希和原始结果文件哈希，再从清单恢复仿真配置，创建新的 Run 并保留源 Run 追溯，不覆盖原记录。源结果遭到修改时会拒绝重跑。
+
+注意报告口径：单次 Run 报告与科研实验多 Run 分析报告是不同用途；多 Run 科研统计以原始 CSV 为依据，图表降采样仅用于交互展示。SHA-256 完整性校验不等同于数字签名，也不证明跨平台数值确定性。
+
+R2 产品验收任务和发布阻断项见 [WORKBENCH_R2_ACCEPTANCE_MATRIX.md](../docs/WORKBENCH_R2_ACCEPTANCE_MATRIX.md)。
+
 ## R1 首版能力
 
 - 选择 \`simscape_compatible\` 或 \`diagnosis_extended\` 模型档案（界面显示为 Simscape 对齐档、诊断扩展档）。
@@ -56,3 +74,6 @@ py workbench/server.py --build-dir build-release
 ## 本地存储
 
 运行记录保存在 \`results/workbench/<run_id>/\`，包含原生仿真输出 CSV、摘要 JSON 和工作台运行元数据 JSON。该目录默认不提交到 Git。
+
+
+Windows R2 Preview packaging is validated by the dedicated `ehss-r2-windows-preview.yml` workflow; download only the extracted-package-tested artifact.
