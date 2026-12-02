@@ -53,6 +53,8 @@ def main() -> int:
     assert 'if path == "/api/device-registry":' in server
     assert 'path.endswith("/reproducibility")' in server
     assert 'ehss-run-reproducibility/1.0' in server
+    assert '("配置 SHA-256", meta.get("configuration_sha256"))' in server
+    assert '("原始 CSV SHA-256", manifest.get("artifacts", {}).get("thermal_liquid_network.csv", {}).get("sha256"))' in server
     assert ".tab-panel.active{display:block}" in html
     assert "#deviceTab.active{display:flex" in html
     assert "#deviceTab{display:flex" not in html
