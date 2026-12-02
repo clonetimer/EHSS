@@ -28,6 +28,8 @@ py workbench/server.py --build-dir build-release
 
 ## UI R2 产品化升级
 
+R2-D 首批科研实验工作空间：支持创建实验项目、填写研究目标，并将历史 Run 手动加入基准组、故障组、参数变化组或消融组；实验只引用原始 Run ID，不复制仿真数据。当前尚未自动判定分组适用性，跨组指标汇总和报告属于后续工作。
+
 R2-B 首批设备联动：`/api/device-registry` 提供部件/分系统映射；设备选中状态联动部件参数组入口与现有 C++ 连续会话遥测。部件没有独立遥测时会明确说明，不填充模拟数值。
 
 R2 在独立分支推进，不改变 R1 正式版。设计计划见 [WORKBENCH_UI_R2_PLAN.md](../docs/WORKBENCH_UI_R2_PLAN.md)，设计规范见 [WORKBENCH_UI_DESIGN_SYSTEM_R2.md](../docs/WORKBENCH_UI_DESIGN_SYSTEM_R2.md)。设备部件与分系统映射以 [device_registry.json](device_registry.json) 为基线；参数组映射复用 `workbench/parameters.py`。
