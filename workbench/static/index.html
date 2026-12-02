@@ -113,6 +113,15 @@ main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 au
 .component-detail{margin-top:14px;padding:12px;border:1px solid #36556d;background:#10263a;border-radius:5px;min-height:90px}
 .component-detail strong{display:block;color:#eaf4fc;font-size:13px;margin-bottom:7px}
 .component-detail p{font-size:11px;line-height:1.6;color:#a9bdcf;margin:0}
+.component-telemetry{margin-top:10px;border:1px solid #36556d;background:#10263a;border-radius:5px;padding:10px;min-height:72px}
+.telemetry-empty{font-size:11px;color:#8fa7ba;line-height:1.6}
+.telemetry-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.telemetry-cell{padding:7px;background:#172f44;border-radius:4px;min-width:0}
+.telemetry-cell span{display:block;font-size:10px;color:#91aabd;margin-bottom:4px}
+.telemetry-cell strong{font-size:13px;color:#e8f4fb;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.component-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.component-actions button{flex:1 1 auto;font-size:11px}
+
 .subsystem-navigation{grid-column:1/-1;border:1px solid #2a4058;border-top:0;background:#13283e;padding:12px 16px;border-radius:0 0 8px 8px}
 .subsystem-navigation strong{display:block;font-size:12px;margin-bottom:9px}
 .subsystem-buttons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
@@ -406,8 +415,9 @@ details.config-fold .field{margin:5px 0}
 </div>
 <aside class="device-sidebar">
 <h2 id="componentPanelTitle">液压动力与执行系统</h2><div class="device-sidebar-sub">部件结构与功能入口</div>
-<div class="component-detail" id="componentDetail"><strong>泵站与电机</strong><p>将机械能转换为液压能，为伺服阀和作动器提供压力油源。实时动画中的转子速度来自 C++ 仿真状态。</p></div>
-<button type="button" class="secondary" id="deviceDetailLink" style="margin-top:10px">查看传感测量部件</button>
+<div class="component-detail" id="componentDetail"><strong>泵站与电机</strong><p>将机械能转换为液压能，为伺服阀和作动器提供压力油源。</p></div>
+<div class="component-telemetry" id="componentTelemetry" aria-live="polite"><div class="telemetry-empty">启动连续仿真后显示该部件的实时遥测</div></div>
+<div class="component-actions"><button type="button" class="secondary" id="componentParameters" disabled>查看部件物理参数</button><button type="button" class="secondary" id="deviceDetailLink">传感测量部件</button></div>
 </aside>
 <div class="subsystem-navigation">
 <strong>分系统导航</strong>
@@ -640,13 +650,58 @@ const componentInfo={
  sensors:{title:"传感测量",group:"传感测量",text:"测量位置、速度、压力、温度、流量和阀状态。诊断数据集中 measurement 与 truth 分开保存。"},
  reservoir:{title:"油箱与回油",group:"管路与油液",text:"提供工作介质储存、回油和散热空间；油液参数由 EHSS 模型档案管理。"}
 };
+let deviceRegistry=null;
+let selectedComponentId="pump";
+let latestLiveSnapshot=null;
+const telemetryDefinitions={
+ pump:[["泵转速","pump_speed","rad/s"],["泵出口压力","pump_pressure","Pa"]],
+ filter:[["供油压力","supply_pressure","Pa"],["供油流量","flow_supply","m³/s"]],
+ valve:[["阀芯位移","spool","m"],["线圈电流","coil_current","A"]],
+ cylinder:[["作动器位移","position","m"],["作动器速度","velocity","m/s"],["A 腔压力","pressure_a","Pa"],["B 腔压力","pressure_b","Pa"]],
+ relief:[["供油压力","supply_pressure","Pa"]],
+ sensors:[["位置测量","position","m"],["速度测量","velocity","m/s"],["A 腔压力","pressure_a","Pa"],["B 腔压力","pressure_b","Pa"]],
+ reservoir:[["供油流量","flow_supply","m³/s"]]
+};
+function updateComponentTelemetry(snapshot){
+ latestLiveSnapshot=snapshot||latestLiveSnapshot;
+ const target=$("componentTelemetry"),id=selectedComponentId,defs=telemetryDefinitions[id]||[];
+ if(!latestLiveSnapshot){target.innerHTML='<div class="telemetry-empty">连续仿真尚未产生状态数据。启动连续仿真后，这里会显示 C++ DAE 状态量。</div>';return}
+ if(!defs.length){target.innerHTML='<div class="telemetry-empty">当前模型未提供该部件的独立遥测通道。请查看该部件物理参数及系统级测量。</div>';return}
+ const grid=document.createElement("div");grid.className="telemetry-grid";
+ defs.forEach(([label,key,unit])=>{
+  const cell=document.createElement("div");cell.className="telemetry-cell";
+  const name=document.createElement("span");name.textContent=label;
+  const value=document.createElement("strong");const raw=latestLiveSnapshot[key];
+  value.textContent=(raw===undefined||raw===null)?"—":fmt(raw)+" "+unit;
+  cell.append(name,value);grid.appendChild(cell);
+ });
+ target.replaceChildren(grid);
+}
+async function loadDeviceRegistry(){
+ try{
+  deviceRegistry=await api("/api/device-registry");
+  const component=deviceRegistry.components.find(item=>item.id===selectedComponentId);
+  if(component)$("componentPanelTitle").textContent=component.label;
+ }catch(error){
+  $("componentPanelTitle").textContent="设备部件";
+  $("componentDetail").querySelector("p").textContent="部件注册表加载失败："+error.message;
+ }
+}
 function selectComponent(id){
  const item=componentInfo[id];if(!item)return;
- $("componentPanelTitle").textContent=item.group;
+ selectedComponentId=id;
+ const registered=deviceRegistry?.components.find(component=>component.id===id);
+ $("componentPanelTitle").textContent=registered?.label||item.group;
  $("componentDetail").innerHTML="";
  const title=document.createElement("strong");title.textContent=item.title;
  const description=document.createElement("p");description.textContent=item.text;
  $("componentDetail").append(title,description);
+ const parameterButton=$("componentParameters");
+ const group=registered?.parameter_group;
+ parameterButton.disabled=!group;
+ parameterButton.onclick=group?()=>window.openModelParameterGroup(group):null;
+ parameterButton.textContent=group?"编辑"+item.title+"参数":"该部件暂无独立参数组";
+ updateComponentTelemetry(latestLiveSnapshot);
  document.querySelectorAll(".component-button").forEach(button=>button.classList.toggle("active",button.dataset.component===id));
  document.querySelectorAll(".device-svg .component-hit").forEach(node=>node.classList.toggle("selected",node.dataset.component===id));
 }
@@ -674,6 +729,7 @@ document.querySelectorAll("[data-device-view]").forEach(button=>button.addEventL
 /* 设备总览的两个入口改由 setupConfigModal 接管：弹窗打开配置，不再跳转 tab */
 $("deviceOpenReplay").onclick=()=>document.querySelector('[data-tab="historyTab"]').click();
 $("deviceDetailLink").onclick=()=>selectComponent("sensors");
+loadDeviceRegistry();
 selectComponent("pump");
 
 let latest=null;
@@ -1020,6 +1076,7 @@ function resizeLiveCharts(){
 let liveHistory=[];
 function paintLive(snapshot,state){
  if(!snapshot)return;
+ updateComponentTelemetry(snapshot);
  $("liveTime").textContent=Number(snapshot.time).toFixed(3)+" s";
  $("livePosition").textContent=fmt(snapshot.position)+" m";
  $("livePressure").textContent=(snapshot.pressure_a/1e6).toFixed(3)+" / "+(snapshot.pressure_b/1e6).toFixed(3)+" MPa";
