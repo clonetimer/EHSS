@@ -993,6 +993,36 @@ class Handler(BaseHTTPRequestHandler):
                             "run_id": run_item["run_id"], "group_id": group["id"],
                             "compatible_with_baseline": not differences, "differences": differences,
                         })
+                # Explicit independent-variable deltas against the first baseline run.
+                parameter_differences = []
+                reference_parameters = (reference or {}).get("physical_parameters", {})
+                reference_fault = (reference or {}).get("fault_type", "none")
+                reference_severity = (reference or {}).get("fault_severity", 0.0)
+                for group in groups:
+                    for run_item in group["runs"]:
+                        candidate = run_metadata[run_item["run_id"]]["run"]
+                        candidate_parameters = candidate.get("physical_parameters", {})
+                        changed_ids = sorted(
+                            set(reference_parameters) | set(candidate_parameters),
+                            key=lambda value: int(value) if str(value).isdigit() else 10**9,
+                        )
+                        parameter_changes = []
+                        for parameter_id in changed_ids:
+                            before = reference_parameters.get(parameter_id)
+                            after = candidate_parameters.get(parameter_id)
+                            if before != after:
+                                parameter_changes.append({
+                                    "parameter_id": parameter_id, "baseline": before, "candidate": after,
+                                })
+                        parameter_differences.append({
+                            "run_id": run_item["run_id"], "group_id": group["id"],
+                            "fault_type": candidate.get("fault_type", "none"),
+                            "baseline_fault_type": reference_fault,
+                            "fault_changed": candidate.get("fault_type", "none") != reference_fault,
+                            "fault_severity": candidate.get("fault_severity", 0.0),
+                            "baseline_fault_severity": reference_severity,
+                            "parameter_changes": parameter_changes,
+                        })
                 group_summaries = []
                 for group in groups:
                     keys = set.intersection(*(set(run_item["metrics"]) for run_item in group["runs"])) if group["runs"] else set()
@@ -1008,13 +1038,38 @@ class Handler(BaseHTTPRequestHandler):
                             "max": max(item["max"] for item in records),
                         }
                     group_summaries.append({"id": group["id"], "label": group["label"], "run_count": len(group["runs"]), "channels": channels})
+                baseline_summary = next((item for item in group_summaries if item["id"] == "baseline"), None)
+                effects = []
+                if baseline_summary:
+                    baseline_channels = baseline_summary["channels"]
+                    for group in group_summaries:
+                        if group["id"] == "baseline":
+                            continue
+                        for key, metric in group["channels"].items():
+                            baseline_metric = baseline_channels.get(key)
+                            if not baseline_metric:
+                                continue
+                            baseline_value = baseline_metric["mean_of_run_means"]
+                            candidate_value = metric["mean_of_run_means"]
+                            delta = candidate_value - baseline_value
+                            percent = None if abs(baseline_value) <= 1e-12 else (delta / abs(baseline_value)) * 100.0
+                            effects.append({
+                                "group_id": group["id"], "group_label": group["label"],
+                                "channel": key, "label": metric["label"], "unit": metric["unit"],
+                                "baseline_mean": baseline_value, "candidate_mean": candidate_value,
+                                "absolute_delta": delta, "percent_change": percent,
+                                "percent_change_status": "baseline_near_zero" if percent is None else "available",
+                            })
                 self.send_json({
                     "experiment_id": experiment["experiment_id"], "name": experiment["name"],
                     "objective": experiment.get("objective"), "groups": groups,
                     "group_summaries": group_summaries, "consistency": consistency,
+                    "parameter_differences": parameter_differences,
+                    "effects_vs_baseline": effects,
                     "comparison_basis": "Each run's saved, downsampled workbench series. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values.",
                     "consistency_basis": "Checks model profile, simulation duration, output interval and excitation settings against the first baseline run. Fault and physical-parameter changes are treated as independent variables.",
-                    "limitations": ["Metrics use downsampled display series, not full-rate raw CSV.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
+                    "effect_basis": "Absolute delta = candidate group mean - baseline group mean. Percent change = delta / abs(baseline group mean) * 100; suppressed when baseline magnitude is <= 1e-12 in the channel's native unit.",
+                    "limitations": ["Metrics use downsampled display series, not full-rate raw CSV.", "Group summaries weight each Run equally, not each sample equally.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
                 })
             except FileNotFoundError:
                 self.send_json({"error": "实验或运行结果不存在"}, 404)
