@@ -117,6 +117,8 @@ def main() -> int:
         except HTTPError as error:
             raise AssertionError("experiment analysis failed: " + error.read().decode("utf-8", "replace")) from error
         assert analysis["experiment_id"] == research["experiment_id"]
+        assert analysis["time_axis_compatibility"]["compatible"] is True
+        assert all(item["compatible"] for item in analysis["time_axis_compatibility"]["runs"])
         assert len(analysis["groups"]) == 4
         assert analysis["consistency"]
         assert all(item["compatible_with_baseline"] for item in analysis["consistency"])
@@ -165,6 +167,20 @@ def main() -> int:
             raise AssertionError("unknown run assignment must be rejected")
         except HTTPError as error:
             assert error.code == 404
+
+        mismatched_run = request("/api/runs", {
+            "profile": "simscape", "stop_time": 0.05, "output_dt": 0.004,
+            "command_profile": "step", "command_start": 0.01,
+        })["run"]
+        request("/api/experiments/" + research["experiment_id"] + "/runs", {
+            "run_id": mismatched_run["run_id"], "group_id": "parameter",
+        }, method="POST")
+        try:
+            request("/api/experiments/" + research["experiment_id"] + "/analysis")
+            raise AssertionError("incompatible sampling grids must be rejected")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "采样时间轴" in error.read().decode("utf-8", "replace")
 
         deleted_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"], method="DELETE")
         assert deleted_profile["deleted"] == saved_profile["profile_id"]
