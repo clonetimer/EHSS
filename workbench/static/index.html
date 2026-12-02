@@ -113,6 +113,11 @@ main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 au
 .component-detail{margin-top:14px;padding:12px;border:1px solid #36556d;background:#10263a;border-radius:5px;min-height:90px}
 .component-detail strong{display:block;color:#eaf4fc;font-size:13px;margin-bottom:7px}
 .component-detail p{font-size:11px;line-height:1.6;color:#a9bdcf;margin:0}
+ .component-history{margin-top:9px;border:1px solid #36556d;background:#10263a;border-radius:5px;padding:9px;max-height:170px;overflow:auto}
+.component-history-head{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:11px;color:#a9bdcf;margin-bottom:7px}
+.component-history-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #2c465d;font-size:10px}
+.component-history-item button{font-size:10px;padding:4px 7px;min-height:26px}
+.component-history-status{font-size:10px;padding:3px 6px;border-radius:3px;background:#4b3b28;color:#e9c17d}
 .component-telemetry{margin-top:10px;border:1px solid #36556d;background:#10263a;border-radius:5px;padding:10px;min-height:72px}
 .telemetry-empty{font-size:11px;color:#8fa7ba;line-height:1.6}
 .telemetry-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -417,6 +422,7 @@ details.config-fold .field{margin:5px 0}
 <h2 id="componentPanelTitle">液压动力与执行系统</h2><div class="device-sidebar-sub">部件结构与功能入口</div>
 <div class="component-detail" id="componentDetail"><strong>泵站与电机</strong><p>将机械能转换为液压能，为伺服阀和作动器提供压力油源。</p></div>
 <div class="component-telemetry" id="componentTelemetry" aria-live="polite"><div class="telemetry-empty">启动连续仿真后显示该部件的实时遥测</div></div>
+<div class="component-history" id="componentHistory"><div class="telemetry-empty">正在读取关联实验记录…</div></div>
 <div class="component-actions"><button type="button" class="secondary" id="componentParameters" disabled>查看部件物理参数</button><button type="button" class="secondary" id="deviceDetailLink">传感测量部件</button></div>
 </aside>
 <div class="subsystem-navigation">
@@ -650,6 +656,31 @@ const componentInfo={
  sensors:{title:"传感测量",group:"传感测量",text:"测量位置、速度、压力、温度、流量和阀状态。诊断数据集中 measurement 与 truth 分开保存。"},
  reservoir:{title:"油箱与回油",group:"管路与油液",text:"提供工作介质储存、回油和散热空间；油液参数由 EHSS 模型档案管理。"}
 };
+let componentHistoryRequest=0;
+async function loadComponentExperiments(componentId){
+ const request=++componentHistoryRequest,root=$("componentHistory");
+ root.textContent="正在读取关联实验记录…";
+ try{
+  const data=await api("/api/components/"+encodeURIComponent(componentId)+"/experiments");
+  if(request!==componentHistoryRequest||componentId!==selectedComponentId)return;
+  root.replaceChildren();
+  const head=document.createElement("div");head.className="component-history-head";
+  const title=document.createElement("strong");title.textContent="关联实验";
+  const status=document.createElement("span");status.className="component-history-status";status.textContent=data.status_label;
+  head.append(title,status);root.appendChild(head);
+  const note=document.createElement("div");note.className="telemetry-empty";note.textContent=data.status_scope;root.appendChild(note);
+  if(!data.related_runs.length){const empty=document.createElement("div");empty.className="telemetry-empty";empty.style.marginTop="7px";empty.textContent="暂无关联的历史故障或参数修改实验。";root.appendChild(empty);return}
+  data.related_runs.forEach(run=>{
+   const row=document.createElement("div");row.className="component-history-item";
+   const info=document.createElement("span");info.textContent=(run.fault_name||"参数修改")+" · "+(run.created_at||run.run_id);
+   const view=document.createElement("button");view.type="button";view.className="secondary";view.textContent="查看";
+   view.onclick=async()=>{try{const result=await api("/api/runs/"+run.run_id);window.openRunResult(result)}catch(error){root.querySelector(".telemetry-empty").textContent="读取实验失败："+error.message}};
+   row.append(info,view);root.appendChild(row);
+  });
+ }catch(error){
+  if(request===componentHistoryRequest){root.textContent="关联实验读取失败："+error.message}
+ }
+}
 let deviceRegistry=null;
 let selectedComponentId="pump";
 let latestLiveSnapshot=null;
@@ -702,6 +733,7 @@ function selectComponent(id){
  parameterButton.onclick=group?()=>window.openModelParameterGroup(group):null;
  parameterButton.textContent=group?"编辑"+item.title+"参数":"该部件暂无独立参数组";
  updateComponentTelemetry(latestLiveSnapshot);
+ loadComponentExperiments(id);
  document.querySelectorAll(".component-button").forEach(button=>button.classList.toggle("active",button.dataset.component===id));
  document.querySelectorAll(".device-svg .component-hit").forEach(node=>node.classList.toggle("selected",node.dataset.component===id));
 }
