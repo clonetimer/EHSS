@@ -51,6 +51,14 @@
 - 同平台重跑的 CSV 哈希一致是确定性证据；跨平台 bitwise reproducibility 仍需独立验证。
 - 重采样残差为局部诊断，不是严格插值误差上界。
 
+## Windows Preview 测试包
+
+- 独立工作流：`.github/workflows/ehss-r2-windows-preview.yml`，在 R2 分支 push、PR 和手动触发时运行。
+- 使用 CMake install 将原生 CLI 与 C ABI DLL 安装到包内 `build/bin`，与 Workbench 的运行时查找规则一致。
+- 包内包含 Python 3.11 embeddable runtime，不要求测试人员另行安装 Python/CMake/编译器。
+- CI 在 ZIP 解压目录内执行自检和 Workbench E2E，再上传 `EHSS-R2-Windows-x64` artifact 与 SHA-256。
+- 只有最新工作流显示 ZIP artifact 上传成功，才视为测试包可下载；源码目录测试通过不能替代解压包测试。
+
 ## 当前自动化验收状态
 
 - 已通过的完整双平台验收：CI #46880420045（Run 复现清单驱动的一键重跑、源文件篡改拒绝、R1 历史兼容及 Workbench E2E）。
