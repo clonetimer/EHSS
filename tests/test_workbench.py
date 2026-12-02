@@ -102,7 +102,10 @@ def main() -> int:
         request("/api/experiments/" + research["experiment_id"] + "/runs", {
             "run_id": fault_run["run_id"], "group_id": "fault",
         }, method="POST")
-        analysis = request("/api/experiments/" + research["experiment_id"] + "/analysis")
+        try:
+            analysis = request("/api/experiments/" + research["experiment_id"] + "/analysis")
+        except HTTPError as error:
+            raise AssertionError("experiment analysis failed: " + error.read().decode("utf-8", "replace")) from error
         assert analysis["experiment_id"] == research["experiment_id"]
         assert len(analysis["groups"]) == 4
         assert analysis["consistency"]
