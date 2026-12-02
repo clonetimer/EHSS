@@ -273,6 +273,10 @@ details.config-fold .field{margin:5px 0}
 .param-group>h3{margin:0 0 4px;font-size:13px;color:#cfe3f2}
 .param-group>.group-desc{font-size:10px;color:#8298ac;margin-bottom:9px}
 .param-group .param-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+.model-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.model-toolbar button{min-height:30px;padding:5px 9px;font-size:11px}
+.model-toolbar select,.model-toolbar input{min-height:32px}
+.parameter-profile-note{font-size:11px;color:#9db2c4;margin:6px 0}
 .param-meta{display:flex;gap:8px;flex-wrap:wrap;color:#8198aa;font-size:10px;margin:2px 0 5px}
 .param-field__head{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .param-reset{border:1px solid #3a566e;background:#203448;color:#a9c5d6;border-radius:4px;padding:2px 7px;min-height:24px;font-size:10px}
@@ -557,7 +561,12 @@ details.config-fold .field{margin:5px 0}
 <div class="model-toolbar">
 <label for="modelGroupSelect">选择部件</label>
 <select id="modelGroupSelect"></select>
-<input id="modelParameterSearch" type="search" placeholder="搜索参数名称 / ID" aria-label="搜索物理参数" style="max-width:220px"><span class="param-count" id="modelGroupCount"></span>
+<input id="modelParameterSearch" type="search" placeholder="搜索参数名称 / ID" aria-label="搜索物理参数" style="max-width:180px">
+<select id="savedParameterProfiles" aria-label="已保存参数配置" style="max-width:190px"><option value="">已保存配置档案</option></select>
+<button type="button" id="saveParameterProfile" class="secondary">保存配置</button>
+<button type="button" id="loadParameterProfile" class="secondary" disabled>加载</button>
+<button type="button" id="deleteParameterProfile" class="secondary" disabled>删除</button>
+<span class="param-count" id="modelGroupCount"></span>
 </div>
 <div class="param-groups" id="paramGroups"></div>
 </div>
@@ -1003,6 +1012,55 @@ $("refresh").onclick=refreshHistory;
  $("modelModalDone").onclick=closeModelModal;
  modelModal.addEventListener("click",event=>{if(event.target===modelModal)closeModelModal()});
  modelProfileSelect.onchange=()=>loadModelParameters(modelProfileSelect.value);
+ async function refreshSavedParameterProfiles(selectId=""){
+  const select=$("savedParameterProfiles");
+  try{
+   const data=await api("/api/parameter-profiles");
+   select.replaceChildren();
+   const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="已保存配置档案";select.appendChild(placeholder);
+   data.profiles.forEach(item=>{
+    const option=document.createElement("option");option.value=item.profile_id;
+    option.textContent=item.name+" · "+item.model_profile+" · "+item.parameter_count+" 项";
+    select.appendChild(option);
+   });
+   if(selectId)select.value=selectId;
+   $("loadParameterProfile").disabled=!select.value;
+   $("deleteParameterProfile").disabled=!select.value;
+  }catch(error){modelMsg.textContent="读取配置档案失败："+error.message}
+ }
+ $("savedParameterProfiles").onchange=()=>{
+  const enabled=!!$("savedParameterProfiles").value;
+  $("loadParameterProfile").disabled=!enabled;$("deleteParameterProfile").disabled=!enabled;
+ };
+ $("saveParameterProfile").onclick=async()=>{
+  const name=window.prompt("为当前物理参数配置命名（最多 64 个字符）：");
+  if(name===null)return;
+  try{
+   const saved=await api("/api/parameter-profiles",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({name,model_profile:modelProfileSelect.value,physical_parameters:Object.assign({},physicalParameters)})});
+   await refreshSavedParameterProfiles(saved.profile_id);
+   modelMsg.textContent="配置档案已保存："+saved.name+"（"+saved.parameter_count+" 项覆盖）";
+  }catch(error){modelMsg.textContent="保存配置失败："+error.message}
+ };
+ $("loadParameterProfile").onclick=async()=>{
+  const id=$("savedParameterProfiles").value;if(!id)return;
+  try{
+   const saved=await api("/api/parameter-profiles/"+encodeURIComponent(id));
+   modelProfileSelect.value=saved.model_profile;
+   await loadModelParameters(saved.model_profile);
+   Object.keys(physicalParameters).forEach(key=>delete physicalParameters[key]);
+   Object.entries(saved.physical_parameters||{}).forEach(([key,value])=>{physicalParameters[key]=value});
+   renderModelParameters(modelData);
+   modelMsg.textContent="已加载配置："+saved.name+"（"+saved.parameter_count+" 项覆盖）";
+  }catch(error){modelMsg.textContent="加载配置失败："+error.message}
+ };
+ $("deleteParameterProfile").onclick=async()=>{
+  const id=$("savedParameterProfiles").value;if(!id)return;
+  if(!window.confirm("确定删除所选参数配置档案？"))return;
+  try{await api("/api/parameter-profiles/"+encodeURIComponent(id),{method:"DELETE"});await refreshSavedParameterProfiles();modelMsg.textContent="配置档案已删除"}
+  catch(error){modelMsg.textContent="删除配置失败："+error.message}
+ };
+ refreshSavedParameterProfiles();
  $("modelModalReset").onclick=()=>{
   for(const key of Object.keys(physicalParameters))delete physicalParameters[key];
   if(modelData)renderModelParameters(modelData);
