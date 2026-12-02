@@ -117,6 +117,8 @@ main{width:100%;max-width:1440px;flex:1 1 auto;min-height:0;height:0;margin:0 au
 .component-history-head{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:11px;color:#a9bdcf;margin-bottom:7px}
 .component-history-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #2c465d;font-size:10px}
 .component-history-item button{font-size:10px;padding:4px 7px;min-height:26px}
+.component-dataset-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #2c465d;font-size:10px}
+.component-dataset-item button{font-size:10px;padding:4px 7px;min-height:26px}
 .component-history-status{font-size:10px;padding:3px 6px;border-radius:3px;background:#4b3b28;color:#e9c17d}
 .component-telemetry{margin-top:10px;border:1px solid #36556d;background:#10263a;border-radius:5px;padding:10px;min-height:72px}
 .telemetry-empty{font-size:11px;color:#8fa7ba;line-height:1.6}
@@ -423,6 +425,7 @@ details.config-fold .field{margin:5px 0}
 <div class="component-detail" id="componentDetail"><strong>泵站与电机</strong><p>将机械能转换为液压能，为伺服阀和作动器提供压力油源。</p></div>
 <div class="component-telemetry" id="componentTelemetry" aria-live="polite"><div class="telemetry-empty">启动连续仿真后显示该部件的实时遥测</div></div>
 <div class="component-history" id="componentHistory"><div class="telemetry-empty">正在读取关联实验记录…</div></div>
+<div class="component-history" id="componentDatasets"><div class="telemetry-empty">正在读取关联故障数据集…</div></div>
 <div class="component-actions"><button type="button" class="secondary" id="componentParameters" disabled>查看部件物理参数</button><button type="button" class="secondary" id="deviceDetailLink">传感测量部件</button></div>
 </aside>
 <div class="subsystem-navigation">
@@ -657,6 +660,29 @@ const componentInfo={
  reservoir:{title:"油箱与回油",group:"管路与油液",text:"提供工作介质储存、回油和散热空间；油液参数由 EHSS 模型档案管理。"}
 };
 let componentHistoryRequest=0;
+let componentDatasetRequest=0;
+async function loadComponentDatasets(componentId){
+ const request=++componentDatasetRequest,root=$("componentDatasets");
+ root.textContent="正在读取关联故障数据集…";
+ try{
+  const data=await api("/api/components/"+encodeURIComponent(componentId)+"/datasets");
+  if(request!==componentDatasetRequest||componentId!==selectedComponentId)return;
+  root.replaceChildren();
+  const head=document.createElement("div");head.className="component-history-head";
+  const title=document.createElement("strong");title.textContent="关联故障数据集";
+  const count=document.createElement("span");count.className="component-history-status";count.textContent=data.scenario_count+" 个场景";
+  head.append(title,count);root.appendChild(head);
+  const note=document.createElement("div");note.className="telemetry-empty";note.textContent=data.scope;root.appendChild(note);
+  if(!data.related_scenarios.length){const empty=document.createElement("div");empty.className="telemetry-empty";empty.style.marginTop="7px";empty.textContent="暂无以该部件为故障目标的数据集场景。";root.appendChild(empty);return}
+  data.related_scenarios.forEach(item=>{
+   const row=document.createElement("div");row.className="component-dataset-item";
+   const info=document.createElement("span");info.textContent=item.scenario_id+" · "+item.split+" · "+item.sample_count+" 点";
+   const view=document.createElement("button");view.type="button";view.className="secondary";view.textContent="查看";
+   view.onclick=()=>{document.querySelector('[data-tab="datasetTab"]').click();document.querySelector('[data-dataset-tab="browse"]').click();openDatasetExplorer(item.dataset_id,item.scenario_id)};
+   row.append(info,view);root.appendChild(row);
+  });
+ }catch(error){if(request===componentDatasetRequest)root.textContent="关联数据集读取失败："+error.message}
+}
 async function loadComponentExperiments(componentId){
  const request=++componentHistoryRequest,root=$("componentHistory");
  root.textContent="正在读取关联实验记录…";
@@ -734,6 +760,7 @@ function selectComponent(id){
  parameterButton.textContent=group?"编辑"+item.title+"参数":"该部件暂无独立参数组";
  updateComponentTelemetry(latestLiveSnapshot);
  loadComponentExperiments(id);
+ loadComponentDatasets(id);
  document.querySelectorAll(".component-button").forEach(button=>button.classList.toggle("active",button.dataset.component===id));
  document.querySelectorAll(".device-svg .component-hit").forEach(node=>node.classList.toggle("selected",node.dataset.component===id));
 }
@@ -1052,12 +1079,12 @@ $("refreshDatasets").onclick=refreshDatasets;
 let explorerData=null;
 let explorerMetaBase="";
 let explorerRequest=0;
-async function openDatasetExplorer(datasetId){
+async async function openDatasetExplorer(datasetId,scenarioId=null){
  $("explorerDataset").value=datasetId;
- await loadExplorerScenarios();
+ await loadExplorerScenarios(scenarioId);
  document.getElementById("datasetExplorer").scrollIntoView({behavior:"smooth",block:"start"});
 }
-async function loadExplorerScenarios(){
+async function loadExplorerScenarios(preferredScenarioId=null){
  const id=$("explorerDataset").value;
  ++explorerRequest; explorerData=null; $("explorerChannel").disabled=true; $("explorerChart").getContext("2d").clearRect(0,0,$("explorerChart").width,$("explorerChart").height);
  $("explorerScenario").innerHTML="<option value=''>正在读取场景…</option>";
@@ -1068,6 +1095,7 @@ async function loadExplorerScenarios(){
   $("explorerScenario").innerHTML="";
   data.scenarios.forEach(item=>{const option=document.createElement("option");option.value=item.scenario_id;option.textContent=item.scenario_id+" · "+item.split+" · "+item.sample_count+" 点";$("explorerScenario").appendChild(option)});
   $("explorerScenario").disabled=false;
+  if(preferredScenarioId&&Array.from($("explorerScenario").options).some(option=>option.value===preferredScenarioId))$("explorerScenario").value=preferredScenarioId;
   await loadExplorerScenario();
  }catch(e){$("explorerMeta").textContent=e.message}
 }
