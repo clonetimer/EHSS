@@ -27,6 +27,8 @@ import html
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+# The Windows embeddable Python runtime may not prepend the script directory to sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from parameters import GROUPS, GROUP_FOR_ID, PARAMETERS
 
 
