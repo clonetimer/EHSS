@@ -7,6 +7,7 @@ serves the CSV/summary produced by the native kernel.
 from __future__ import annotations
 
 import argparse
+import bisect
 import csv
 import ctypes
 import json
@@ -1000,19 +1001,23 @@ class Handler(BaseHTTPRequestHandler):
                 requested_end = optional_time("end_time")
                 steady_start = optional_time("steady_start")
                 steady_end = optional_time("steady_end")
+                requested_resample_dt = optional_time("resample_dt")
+                if requested_resample_dt is not None and requested_resample_dt <= 0:
+                    raise ValueError("resample_dt 必须大于零")
                 all_run_items = [item for group in groups for item in group["runs"]]
                 all_times = [run_metadata[item["run_id"]]["time"] for item in all_run_items]
                 if not all_times:
                     raise ValueError("实验中没有可分析的 Run")
-                # Do not silently compare values sampled on incompatible time grids.
+                # First establish each source grid's cadence and compatibility.
                 reference_times = all_times[0]
                 if len(reference_times) < 2:
                     raise ValueError("基准 Run 时间轴不足两个采样点")
-                reference_steps = sorted(right - left for left, right in zip(reference_times, reference_times[1:]))
-                reference_dt = reference_steps[len(reference_steps) // 2]
+                reference_steps = [right - left for left, right in zip(reference_times, reference_times[1:])]
+                reference_dt = sorted(reference_steps)[len(reference_steps) // 2]
                 if not math.isfinite(reference_dt) or reference_dt <= 0:
                     raise ValueError("基准 Run 采样间隔无效")
                 time_axis_checks = []
+                source_cadences = []
                 for run_item in all_run_items:
                     run_id = run_item["run_id"]
                     times = run_metadata[run_id]["time"]
@@ -1020,6 +1025,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError(f"Run {run_id} 时间轴不足两个采样点")
                     steps = [right - left for left, right in zip(times, times[1:])]
                     cadence = sorted(steps)[len(steps) // 2]
+                    source_cadences.append(cadence)
                     tolerance = max(1e-9, abs(reference_dt) * 1e-5)
                     uniform = all(abs(step - cadence) <= max(1e-9, abs(cadence) * 1e-5) for step in steps)
                     same_cadence = abs(cadence - reference_dt) <= tolerance
@@ -1032,12 +1038,7 @@ class Handler(BaseHTTPRequestHandler):
                         "compatible": uniform and same_cadence and aligned,
                     }
                     time_axis_checks.append(check)
-                    if not check["compatible"]:
-                        raise ValueError(
-                            f"Run {run_id} 的采样时间轴与基准 Run 不兼容 "
-                            f"(uniform={uniform}, same_cadence={same_cadence}, aligned={aligned})；"
-                            "请统一输出采样间隔和起始时间后再进行组间统计，当前不会自动插值或重采样"
-                        )
+                incompatible = [item for item in time_axis_checks if not item["compatible"]]
                 overlap_start = max(times[0] for times in all_times if times)
                 overlap_end = min(times[-1] for times in all_times if times)
                 analysis_start = overlap_start if requested_start is None else requested_start
@@ -1048,6 +1049,96 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("稳态窗口必须同时提供开始和结束时间")
                 if steady_start is not None and (steady_start < analysis_start or steady_end > analysis_end or steady_end <= steady_start):
                     raise ValueError("稳态窗口必须位于分析时间窗内部")
+                resampling_info = {
+                    "applied": False, "method": "none",
+                    "target_dt_s": None, "target_sample_count": None,
+                    "source_cadences_s": source_cadences,
+                    "interpolation_error": None,
+                    "policy": "Source grids must be uniform, cadence-matched and phase-aligned unless an explicit resample_dt is supplied.",
+                }
+                if incompatible and requested_resample_dt is None:
+                    first = incompatible[0]
+                    raise ValueError(
+                        f"Run {first['run_id']} 的采样时间轴与基准 Run 不兼容 "
+                        f"(uniform={first['uniform']}, same_cadence={first['same_cadence_as_reference']}, aligned={first['aligned_to_reference_grid']})；"
+                        "如需比较，请显式提供 resample_dt，系统不会自动重采样"
+                    )
+                if requested_resample_dt is not None:
+                    max_source_dt = max(source_cadences)
+                    if requested_resample_dt < max_source_dt - max(1e-9, max_source_dt * 1e-5):
+                        raise ValueError("resample_dt 不得小于最粗源采样间隔；当前仅支持不升采样的线性重采样")
+                    target_count = int(math.floor((analysis_end - analysis_start) / requested_resample_dt + 1e-10)) + 1
+                    if target_count < 2:
+                        raise ValueError("所选重采样间隔在分析窗口内不足两个目标采样点")
+                    if target_count > 1_000_000:
+                        raise ValueError("重采样目标点数超过 1000000 上限")
+                    target_times = [analysis_start + index * requested_resample_dt for index in range(target_count)]
+                    actual_end = target_times[-1]
+                    if steady_window if False else False:
+                        pass
+                    analysis_end = actual_end
+                    if (steady_start is not None and
+                            (steady_start < analysis_start or steady_end > analysis_end or steady_end <= steady_start)):
+                        raise ValueError("重采样后的分析时间窗未完整覆盖所指定的稳态窗口")
+                    interpolation_errors = []
+                    for run_item in all_run_items:
+                        cached = run_metadata[run_item["run_id"]]
+                        source_times = cached["time"]
+                        source_series = cached["series"]
+                        target_series = {}
+                        for key, channel in source_series.items():
+                            source_values = channel["values"]
+                            target_values = []
+                            for target_time in target_times:
+                                right = bisect.bisect_left(source_times, target_time)
+                                if right < len(source_times) and abs(source_times[right] - target_time) <= 1e-10:
+                                    value = source_values[right]
+                                elif right == 0 or right >= len(source_times):
+                                    value = None
+                                else:
+                                    left = right - 1
+                                    y0, y1 = source_values[left], source_values[right]
+                                    if y0 is None or y1 is None:
+                                        value = None
+                                    else:
+                                        fraction = (target_time - source_times[left]) / (source_times[right] - source_times[left])
+                                        value = y0 + fraction * (y1 - y0)
+                                target_values.append(value)
+                            # Leave-one-out linear reconstruction residual is a descriptive
+                            # local curvature indicator, not a guaranteed interpolation bound.
+                            residuals = []
+                            for index in range(1, len(source_times) - 1):
+                                y0, y1, y2 = source_values[index - 1:index + 2]
+                                if y0 is None or y1 is None or y2 is None:
+                                    continue
+                                fraction = ((source_times[index] - source_times[index - 1]) /
+                                            (source_times[index + 1] - source_times[index - 1]))
+                                estimate = y0 + fraction * (y2 - y0)
+                                residuals.append(y1 - estimate)
+                            if residuals:
+                                interpolation_errors.append({
+                                    "run_id": run_item["run_id"], "channel": key,
+                                    "unit": channel["unit"],
+                                    "leave_one_out_max_abs_residual": max(abs(value) for value in residuals),
+                                    "leave_one_out_rmse": math.sqrt(sum(value * value for value in residuals) / len(residuals)),
+                                    "residual_sample_count": len(residuals),
+                                })
+                            target_series[key] = {
+                                "label": channel["label"], "unit": channel["unit"],
+                                "values": target_values,
+                            }
+                        cached["time"] = target_times
+                        cached["series"] = target_series
+                    resampling_info = {
+                        "applied": True, "method": "piecewise_linear",
+                        "target_dt_s": requested_resample_dt,
+                        "target_start_s": analysis_start, "target_end_s": actual_end,
+                        "target_sample_count": target_count,
+                        "source_cadences_s": source_cadences,
+                        "interpolation_error": interpolation_errors,
+                        "error_interpretation": "Leave-one-out local linear reconstruction residual on source samples; descriptive diagnostic only, not a rigorous error bound.",
+                        "policy": "Explicit piecewise-linear interpolation onto a common grid; no upsampling; values adjacent to missing source samples remain missing.",
+                    }
                 analysis_window = {"start_time": analysis_start, "end_time": analysis_end}
                 steady_window = None if steady_start is None else {"start_time": steady_start, "end_time": steady_end}
                 for group in groups:
@@ -1218,9 +1309,11 @@ class Handler(BaseHTTPRequestHandler):
                     "analysis_window": analysis_window,
                     "steady_window": steady_window,
                     "time_axis_compatibility": {
-                        "compatible": True, "reference_cadence_s": reference_dt,
+                        "compatible": not incompatible or resampling_info["applied"],
+                        "source_grids_compatible": not incompatible,
+                        "reference_cadence_s": reference_dt,
                         "runs": time_axis_checks,
-                        "policy": "No automatic interpolation or resampling; all Run grids must be uniform, cadence-matched and phase-aligned.",
+                        "resampling": resampling_info,
                     },
                     "comparison_basis": "Metrics are calculated from every row in the original thermal_liquid_network.csv inside the explicitly requested or default common-overlap analysis window. Display charts remain downsampled. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values.",
                     "steady_window_basis": "Steady-window summaries are calculated only for the explicitly user-selected interval; the application does not infer steady state automatically.",
