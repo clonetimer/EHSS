@@ -1146,6 +1146,8 @@ class Handler(BaseHTTPRequestHandler):
                                 "run_count": len(records),
                                 "mean_of_run_means": sum(item["mean"] for item in records) / len(records),
                                 "mean_of_run_rms": sum(item["rms"] for item in records) / len(records),
+                                "run_mean_dispersion": summarize_run_dispersion([item["mean"] for item in records]),
+                                "run_rms_dispersion": summarize_run_dispersion([item["rms"] for item in records]),
                                 "min": min(item["min"] for item in records),
                                 "max": max(item["max"] for item in records),
                             }
