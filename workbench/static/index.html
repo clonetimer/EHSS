@@ -928,6 +928,30 @@ async function analyzeResearchExperiment(){
    });tbody.appendChild(row);
   });
   table.appendChild(tbody);const wrap=document.createElement("div");wrap.className="analysis-table-wrap";wrap.appendChild(table);root.appendChild(wrap);
+  const parameterTitle=document.createElement("h4");parameterTitle.textContent="实验自变量差异（相对首个基准 Run）";root.appendChild(parameterTitle);
+  const parameterTable=document.createElement("table");parameterTable.className="analysis-table";
+  parameterTable.innerHTML="<thead><tr><th>Run</th><th>分组</th><th>故障类型变化</th><th>故障严重度</th><th>物理参数覆盖变化</th></tr></thead>";
+  const parameterBody=document.createElement("tbody");
+  data.parameter_differences.forEach(item=>{
+   const row=document.createElement("tr");
+   const values=[item.run_id,item.group_id,item.fault_changed?(item.baseline_fault_type+" → "+item.fault_type):"未变化",
+    item.baseline_fault_severity+" → "+item.fault_severity,
+    item.parameter_changes.map(change=>"ID "+change.parameter_id+": "+change.baseline+" → "+change.candidate).join("；")||"无覆盖差异"];
+   values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+   parameterBody.appendChild(row);
+  });
+  parameterTable.appendChild(parameterBody);const parameterWrap=document.createElement("div");parameterWrap.className="analysis-table-wrap";parameterWrap.appendChild(parameterTable);root.appendChild(parameterWrap);
+  const effectsTitle=document.createElement("h4");effectsTitle.textContent="相对基准组的物理量变化";root.appendChild(effectsTitle);
+  const effectsTable=document.createElement("table");effectsTable.className="analysis-table";
+  effectsTable.innerHTML="<thead><tr><th>实验组</th><th>物理量</th><th>基准组均值</th><th>实验组均值</th><th>绝对变化</th><th>变化百分比</th></tr></thead>";
+  const effectsBody=document.createElement("tbody");
+  data.effects_vs_baseline.forEach(item=>{
+   const row=document.createElement("tr");
+   const percent=item.percent_change===null?"不适用（基准值接近零）":fmt(item.percent_change)+"%";
+   [item.group_label,item.label+" ("+item.unit+")",fmt(item.baseline_mean),fmt(item.candidate_mean),fmt(item.absolute_delta)+" "+item.unit,percent].forEach(value=>{const cell=document.createElement("td");cell.textContent=value;row.appendChild(cell)});
+   effectsBody.appendChild(row);
+  });
+  effectsTable.appendChild(effectsBody);const effectsWrap=document.createElement("div");effectsWrap.className="analysis-table-wrap";effectsWrap.appendChild(effectsTable);root.appendChild(effectsWrap);
   const metricTitle=document.createElement("h4");metricTitle.textContent="分组物理量指标汇总";root.appendChild(metricTitle);
   data.group_summaries.forEach(group=>{
    const heading=document.createElement("div");heading.className="research-group-head";heading.style.marginTop="8px";
