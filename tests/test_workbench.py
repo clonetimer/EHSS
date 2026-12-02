@@ -102,6 +102,18 @@ def main() -> int:
         assert run["run_id"] in assigned["group"]["run_ids"]
         deleted_profile = request("/api/parameter-profiles/" + saved_profile["profile_id"], method="DELETE")
         assert deleted_profile["deleted"] == saved_profile["profile_id"]
+        source_csv = ROOT / "results" / "workbench" / run["run_id"] / "thermal_liquid_network.csv"
+        source_csv_bytes = source_csv.read_bytes()
+        try:
+            source_csv.write_bytes(source_csv_bytes + b"\\n")
+            try:
+                request("/api/runs/" + run["run_id"] + "/replay", {}, method="POST")
+                raise AssertionError("replay must reject a source Run with modified output files")
+            except HTTPError as error:
+                assert error.code == 400
+                assert "完整性校验失败" in error.read().decode("utf-8", "replace")
+        finally:
+            source_csv.write_bytes(source_csv_bytes)
         replicate_result = request("/api/runs/" + run["run_id"] + "/replay", {}, method="POST")
         replicate_run = replicate_result["run"]
         assert replicate_run["replayed_from_run_id"] == run["run_id"]
