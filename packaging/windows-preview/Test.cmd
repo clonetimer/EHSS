@@ -6,5 +6,11 @@ if not exist "runtime\python\python.exe" (
   pause
   exit /b 1
 )
-"runtime\python\python.exe" preview_selftest.py
-pause
+"runtime\python\python.exe" preview_selftest.py > test-results.log 2>&1
+set RESULT=%ERRORLEVEL%
+type test-results.log
+if not "%RESULT%"=="0" (
+  echo [EHSS] Test failed. Full log: %CD%\test-results.log
+  pause
+)
+exit /b %RESULT%
