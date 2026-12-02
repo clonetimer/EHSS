@@ -120,21 +120,36 @@ def load_run(run_dir: Path) -> dict:
     sampled = rows[::stride]
     if sampled[-1] is not rows[-1]:
         sampled.append(rows[-1])
+    raw_time = [float(row["time"]) for row in rows]
+    if any(not math.isfinite(value) for value in raw_time):
+        raise ValueError("运行结果时间轴包含非有限值")
+    if any(right <= left for left, right in zip(raw_time, raw_time[1:])):
+        raise ValueError("运行结果时间轴必须严格递增")
     series = {}
+    raw_series = {}
     for key, (column, label, unit) in CHANNELS.items():
-        values = []
-        for row in sampled:
+        raw_values = []
+        for row in rows:
             try:
                 value = float(row[column])
             except (KeyError, ValueError, TypeError):
                 value = None
-            values.append(value if value is not None and math.isfinite(value) else None)
-        series[key] = {"label": label, "unit": unit, "values": values}
+            raw_values.append(value if value is not None and math.isfinite(value) else None)
+        raw_series[key] = {"label": label, "unit": unit, "values": raw_values}
+        series[key] = {
+            "label": label, "unit": unit,
+            "values": [raw_values[index] for index in range(len(rows)) if index % stride == 0]
+        }
+        if len(series[key]["values"]) != len(sampled):
+            series[key]["values"].append(raw_values[-1])
     return {
         "summary": summary,
         "time": [float(row["time"]) for row in sampled],
         "series": series,
+        "raw_time": raw_time,
+        "raw_series": raw_series,
         "sample_count": len(rows),
+        "raw_sample_count": len(rows),
     }
 
 
@@ -954,7 +969,12 @@ class Handler(BaseHTTPRequestHandler):
                             run_meta = json.loads(run_path.read_text(encoding="utf-8"))
                             result = load_run(RUNS / run_id)
                             run_metadata[run_id] = {
-                                "run": run_meta, "time": result["time"], "series": result["series"],
+                                "run": run_meta,
+                                "time": result["raw_time"],
+                                "series": result["raw_series"],
+                                "display_time": result["time"],
+                                "display_series": result["series"],
+                                "raw_sample_count": result["raw_sample_count"],
                             }
                         item = run_metadata[run_id]
                         run = item["run"]
@@ -962,7 +982,7 @@ class Handler(BaseHTTPRequestHandler):
                             "run_id": run_id, "profile_name": run.get("profile_name"),
                             "fault_name": run.get("fault_name"), "parameter_profile_name": run.get("parameter_profile_name"),
                             "stop_time": run.get("stop_time"), "output_dt": run.get("output_dt"),
-                            "sample_count": run.get("sample_count"),
+                            "sample_count": run.get("sample_count"),\n                            "analysis_sample_count_source": "thermal_liquid_network.csv",
                         })
                     groups.append({"id": group.get("id"), "label": group.get("label"), "runs": group_runs})
                 # Select a shared analysis interval from the overlap of all included runs.
@@ -1140,11 +1160,11 @@ class Handler(BaseHTTPRequestHandler):
                     "effects_vs_baseline": effects,
                     "analysis_window": analysis_window,
                     "steady_window": steady_window,
-                    "comparison_basis": "Metrics are calculated only inside the explicitly requested or default common-overlap analysis window, using saved downsampled workbench series. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values.",
+                    "comparison_basis": "Metrics are calculated from every row in the original thermal_liquid_network.csv inside the explicitly requested or default common-overlap analysis window. Display charts remain downsampled. Group mean is the arithmetic mean of per-run means; group RMS is the arithmetic mean of per-run RMS values.",
                     "steady_window_basis": "Steady-window summaries are calculated only for the explicitly user-selected interval; the application does not infer steady state automatically.",
                     "consistency_basis": "Checks model profile, simulation duration, output interval and excitation settings against the first baseline run. Fault and physical-parameter changes are treated as independent variables.",
                     "effect_basis": "Absolute delta = candidate group mean - baseline group mean. Percent change = delta / abs(baseline group mean) * 100; suppressed when baseline magnitude is <= 1e-12 in the channel's native unit.",
-                    "limitations": ["Metrics use downsampled display series, not full-rate raw CSV.", "The default analysis window is the common time overlap of all included Runs.", "Steady-window statistics are only calculated when a researcher explicitly supplies both steady_start and steady_end.", "Group summaries weight each Run equally, not each sample equally.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
+                    "limitations": ["Scientific metrics use all saved rows in the original thermal_liquid_network.csv; visual display curves remain downsampled.", "The default analysis window is the common time overlap of all included Runs.", "Steady-window statistics are only calculated when a researcher explicitly supplies both steady_start and steady_end.", "Group summaries weight each Run equally, not each sample equally.", "No confidence intervals or statistical significance tests are computed.", "A configuration match is necessary but does not alone establish a scientifically fair comparison."],
                 })
             except FileNotFoundError:
                 self.send_json({"error": "实验或运行结果不存在"}, 404)
