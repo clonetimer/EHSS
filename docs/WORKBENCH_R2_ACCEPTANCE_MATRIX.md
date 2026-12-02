@@ -53,11 +53,11 @@
 
 ## Windows Preview 测试包
 
-- 独立工作流：`.github/workflows/ehss-r2-windows-preview.yml`，在 R2 分支 push、PR 和手动触发时运行。
+- 独立工作流：`.github/workflows/ehss-r2-windows-preview.yml`，R2 分支 push 时自动运行；runner 固定为 `windows-2022`。
 - 使用 CMake install 将原生 CLI 与 C ABI DLL 安装到包内 `build/bin`，与 Workbench 的运行时查找规则一致。
-- 包内包含 Python 3.11 embeddable runtime，不要求测试人员另行安装 Python/CMake/编译器。
+- 包内包含 Python 3.11.9 embeddable runtime 和 MSVC x64 CRT，不要求测试人员另行安装 Python/CMake/编译器。
 - CI 在 ZIP 解压目录内执行自检和 Workbench E2E，再上传 `EHSS-R2-Windows-x64` artifact 与 SHA-256。
-- 只有最新工作流显示 ZIP artifact 上传成功，才视为测试包可下载；源码目录测试通过不能替代解压包测试。
+- 只有最新工作流显示 ZIP artifact 上传成功，才视为测试包可下载；源码目录测试通过不能替代解压包测试。当前首次 Windows runner job 在启动任何 step 前失败，未产生 artifact；已切换 windows-2022 并等待新的 push workflow 结果。
 
 ## 当前自动化验收状态
 
