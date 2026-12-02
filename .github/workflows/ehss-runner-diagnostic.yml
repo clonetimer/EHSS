@@ -1,0 +1,31 @@
+name: EHSS Actions Runner Diagnostic
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/workbench-ui-r2]
+
+jobs:
+  runner-diagnostic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    steps:
+      - name: Runner allocation and shell diagnostic
+        run: echo "EHSS runner diagnostic started successfully"
+      - name: Print runner identity
+        shell: pwsh
+        if: runner.os == 'Windows'
+        run: |
+          Write-Output "OS=$env:RUNNER_OS"
+          Write-Output "ARCH=$env:PROCESSOR_ARCHITECTURE"
+          Write-Output "TEMP=$env:RUNNER_TEMP"
+      - name: Print runner identity (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          echo "OS=$RUNNER_OS"
+          uname -a
+          df -h
