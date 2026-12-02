@@ -1074,8 +1074,6 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("重采样目标点数超过 1000000 上限")
                     target_times = [analysis_start + index * requested_resample_dt for index in range(target_count)]
                     actual_end = target_times[-1]
-                    if steady_window if False else False:
-                        pass
                     analysis_end = actual_end
                     if (steady_start is not None and
                             (steady_start < analysis_start or steady_end > analysis_end or steady_end <= steady_start)):
