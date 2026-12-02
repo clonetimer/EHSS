@@ -34,6 +34,8 @@ R2-B 首批设备联动：`/api/device-registry` 提供部件/分系统映射；
 
 R2 在独立分支推进，不改变 R1 正式版。设计计划见 [WORKBENCH_UI_R2_PLAN.md](../docs/WORKBENCH_UI_R2_PLAN.md)，设计规范见 [WORKBENCH_UI_DESIGN_SYSTEM_R2.md](../docs/WORKBENCH_UI_DESIGN_SYSTEM_R2.md)。设备部件与分系统映射以 [device_registry.json](device_registry.json) 为基线；参数组映射复用 `workbench/parameters.py`。
 
+科研实验分析现从原始 `thermal_liquid_network.csv` 全部采样行计算指标，图表仍使用降采样序列。分组指标提供 Run 间样本标准差、标准误和 CV 作为描述性离散程度；单次 Run 或均值接近零时相应指标不计算。该统计不构成置信区间或显著性检验，研究者需确认分组内 Run 确属可比较的重复实验。
+
 ## R1 首版能力
 
 - 选择 \`simscape_compatible\` 或 \`diagnosis_extended\` 模型档案（界面显示为 Simscape 对齐档、诊断扩展档）。
