@@ -1077,6 +1077,24 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
         self.end_headers()
         self.wfile.write(body)
 
+    def do_DELETE(self) -> None:
+        path = urlparse(self.path).path
+        if path.startswith("/api/parameter-profiles/"):
+            profile_id = path.rsplit("/", 1)[-1]
+            if not profile_id.isalnum():
+                self.send_json({"error": "无效的参数配置档案 ID"}, 400)
+                return
+            target = PARAMETER_PROFILES / (profile_id + ".json")
+            try:
+                target.unlink()
+                self.send_json({"deleted": profile_id})
+            except FileNotFoundError:
+                self.send_json({"error": "参数配置档案不存在"}, 404)
+            except OSError as exc:
+                self.send_json({"error": str(exc)}, 500)
+            return
+        self.send_json({"error": "接口不存在"}, 404)
+
     def do_POST(self) -> None:
         global RUNNING, LIVE_STATE
         request_path = urlparse(self.path).path
