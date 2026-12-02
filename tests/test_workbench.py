@@ -109,6 +109,17 @@ def main() -> int:
         assert all(item["compatible_with_baseline"] for item in analysis["consistency"])
         fault_consistency = next(item for item in analysis["consistency"] if item["run_id"] == fault_run["run_id"])
         assert fault_consistency["compatible_with_baseline"] is True
+        windowed_analysis = request("/api/experiments/" + research["experiment_id"] + "/analysis?start_time=0.01&end_time=0.04&steady_start=0.02&steady_end=0.04")
+        assert windowed_analysis["analysis_window"] == {"start_time": 0.01, "end_time": 0.04}
+        assert windowed_analysis["steady_window"] == {"start_time": 0.02, "end_time": 0.04}
+        assert windowed_analysis["steady_group_summaries"]
+        steady_baseline = next(item for item in windowed_analysis["steady_group_summaries"] if item["id"] == "baseline")
+        assert steady_baseline["channels"]["position"]["run_count"] == 1
+        try:
+            request("/api/experiments/" + research["experiment_id"] + "/analysis?start_time=0.01&end_time=0.04&steady_start=0.00&steady_end=0.02")
+            raise AssertionError("steady window outside analysis interval must be rejected")
+        except HTTPError as error:
+            assert error.code == 400
         baseline_summary = next(item for item in analysis["group_summaries"] if item["id"] == "baseline")
         assert "position" in baseline_summary["channels"]
         assert "mean_of_run_means" in baseline_summary["channels"]["position"]
