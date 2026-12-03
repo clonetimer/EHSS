@@ -56,3 +56,5 @@ py workbench/server.py --build-dir build-release
 ## 本地存储
 
 运行记录保存在 \`results/workbench/<run_id>/\`，包含原生仿真输出 CSV、摘要 JSON 和工作台运行元数据 JSON。该目录默认不提交到 Git。
+
+连续仿真完成或停止后，可下载包含实际配置、结束状态和全部发布采样的 JSON 归档。临时画面最多保留最近 600 帧，归档保存独立的完整采样序列。文件保存在 `results/workbench/live/`，可通过 `GET /api/live/archives` 列出。

@@ -470,7 +470,7 @@ details.config-fold .field{margin:5px 0}
 <div class="live-workspace">
 <div class="panel live-control-panel">
 <div class="live-heading"><div><h2 style="margin:0 0 5px">实时仿真控制</h2><div class="live-status" id="liveStatus">等待启动原生 C++ DAE 实时仿真</div></div>
-<div class="live-actions"><label class="muted" for="liveSpeed" style="font-size:12px">仿真速度</label><select id="liveSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select><button class="primary" id="liveStart" type="button">启动</button><button class="secondary" id="livePause" type="button" disabled>暂停</button><button class="secondary" id="liveResume" type="button" disabled>继续</button><button class="secondary" id="liveStop" type="button" disabled>停止</button></div></div>
+<div class="live-actions"><label class="muted" for="liveSpeed" style="font-size:12px">仿真速度</label><select id="liveSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select><button class="primary" id="liveStart" type="button">启动</button><button class="secondary" id="livePause" type="button" disabled>暂停</button><button class="secondary" id="liveResume" type="button" disabled>继续</button><button class="secondary" id="liveStop" type="button" disabled>停止</button><a id="liveArchive" hidden>下载实时归档</a></div></div>
 <details class="compact-disclosure"><summary>实时仿真说明与边界</summary><p class="hint" style="display:block">使用原生 EHSS C++ ThermalLiquidSession 按墙钟节奏推进 DAE。设备动画在「设备总览」页查看。本模式为软实时交互，不提供硬实时、HIL 或真实设备控制保证。</p></details>
 </div>
 <div class="live-metrics">
@@ -1010,6 +1010,10 @@ function paintLive(snapshot,state){
  $("liveResume").disabled=state.status!=="paused";
  $("liveStop").disabled=!["running","paused","stopping"].includes(state.status);
  $("liveStart").disabled=["running","paused","stopping"].includes(state.status);
+ const archive=$("liveArchive");
+ archive.hidden=!state.archive_ready;
+ if(state.archive_ready)archive.href="/api/live/archives/"+state.archive_id;
+ if(state.archive_error)$("liveStatus").textContent+=" · 归档写入失败";
  if(state.status==="failed")$("liveStatus").textContent+=" · "+(state.error||"未知错误");
 }
 async function pollLive(){
