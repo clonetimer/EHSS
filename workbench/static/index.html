@@ -267,6 +267,22 @@ details.config-fold .field{margin:5px 0}
 .live-embed .live-actions button{padding:7px 12px;font-size:11px}
 .live-embed .live-actions select{padding:5px 8px;font-size:11px}
 @media(max-width:900px){.param-groups,.param-group .param-grid{grid-template-columns:1fr}.live-embed .live-metrics{grid-template-columns:1fr 1fr}}
+
+.live-replay-header,.live-replay-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.live-replay-header{justify-content:space-between}
+.live-replay-header h2{margin:0}
+.live-replay-source{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;margin:14px 0 6px}
+.live-replay-source select{min-width:0}
+#liveReplayStatus{margin:8px 0 12px}
+#liveReplay{max-height:none!important;overflow:visible!important}
+.live-replay-controls output{margin-left:auto;font-variant-numeric:tabular-nums}
+.live-replay-scrub{display:flex;gap:10px;align-items:center;margin:12px 0}
+.live-replay-scrub input{flex:1;min-width:0;accent-color:#63c7b5}
+.live-replay-plot{position:relative}
+.live-replay-plot i{position:absolute;width:1px;top:10px;bottom:25px;background:#e5bf74;pointer-events:none}
+.live-replay-config{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;max-width:36rem}
+.live-replay-config dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:650px){.live-replay-charts{grid-template-columns:1fr}.live-replay-controls output{margin-left:0}.live-replay-source{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -470,7 +486,7 @@ details.config-fold .field{margin:5px 0}
 <div class="live-workspace">
 <div class="panel live-control-panel">
 <div class="live-heading"><div><h2 style="margin:0 0 5px">实时仿真控制</h2><div class="live-status" id="liveStatus">等待启动原生 C++ DAE 实时仿真</div></div>
-<div class="live-actions"><label class="muted" for="liveSpeed" style="font-size:12px">仿真速度</label><select id="liveSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select><button class="primary" id="liveStart" type="button">启动</button><button class="secondary" id="livePause" type="button" disabled>暂停</button><button class="secondary" id="liveResume" type="button" disabled>继续</button><button class="secondary" id="liveStop" type="button" disabled>停止</button><a id="liveArchive" hidden>下载实时归档</a></div></div>
+<div class="live-actions"><label class="muted" for="liveSpeed" style="font-size:12px">仿真速度</label><select id="liveSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select><button class="primary" id="liveStart" type="button">启动</button><button class="secondary" id="livePause" type="button" disabled>暂停</button><button class="secondary" id="liveResume" type="button" disabled>继续</button><button class="secondary" id="liveStop" type="button" disabled>停止</button><a id="liveArchive" hidden>打开归档回放</a></div></div>
 <details class="compact-disclosure"><summary>实时仿真说明与边界</summary><p class="hint" style="display:block">使用原生 EHSS C++ ThermalLiquidSession 按墙钟节奏推进 DAE。设备动画在「设备总览」页查看。本模式为软实时交互，不提供硬实时、HIL 或真实设备控制保证。</p></details>
 </div>
 <div class="live-metrics">
@@ -511,6 +527,52 @@ details.config-fold .field{margin:5px 0}
 <div class="config-modal__foot"><span class="msg" id="modelModalMsg"></span><button type="button" id="modelModalReset">恢复档案默认值</button><button type="button" class="action-primary" id="modelModalDone">完成</button></div>
 </div>
 </div>
+
+<template id="liveReplayTemplate">
+<section class="panel" id="liveReplay" aria-labelledby="liveReplayTitle">
+  <div class="live-replay-header">
+    <h2 id="liveReplayTitle">实时归档回放</h2>
+    <button type="button" class="secondary" id="liveReplayRefresh">刷新归档</button>
+  </div>
+  <div class="live-replay-source">
+    <label for="liveReplayPicker">实时归档</label>
+    <select id="liveReplayPicker" disabled><option value="">选择归档</option></select>
+  </div>
+  <p class="muted" id="liveReplayStatus" role="status"></p>
+  <div id="liveReplayPlayer" hidden>
+    <div class="live-replay-controls">
+      <button type="button" class="secondary" id="liveReplayPrevious">上一帧</button>
+      <button type="button" class="secondary" id="liveReplayPlay">播放</button>
+      <button type="button" class="secondary" id="liveReplayNext">下一帧</button>
+      <a id="liveReplayDownload" download>下载 JSON</a>
+      <output id="liveReplayTime" aria-live="off"></output>
+    </div>
+    <label class="live-replay-scrub" for="liveReplayCursor">时间游标 <input type="range" id="liveReplayCursor" min="0" step="1"></label>
+    <div class="chart-grid live-replay-charts">
+      <article class="chart-card" data-channel="position" data-unit="m" data-color="#52b5a4">
+        <h3>作动器位移 <output aria-live="off"></output></h3>
+        <div class="live-replay-plot"><canvas aria-label="作动器位移曲线"></canvas><i aria-hidden="true"></i></div>
+      </article>
+      <article class="chart-card" data-channel="command" data-unit="m" data-color="#d6a45c">
+        <h3>位置指令 <output aria-live="off"></output></h3>
+        <div class="live-replay-plot"><canvas aria-label="位置指令曲线"></canvas><i aria-hidden="true"></i></div>
+      </article>
+      <article class="chart-card" data-channel="pressure_a" data-unit="Pa" data-color="#5b9bd5">
+        <h3>A 腔压力 <output aria-live="off"></output></h3>
+        <div class="live-replay-plot"><canvas aria-label="A 腔压力曲线"></canvas><i aria-hidden="true"></i></div>
+      </article>
+      <article class="chart-card" data-channel="pressure_b" data-unit="Pa" data-color="#9986d1">
+        <h3>B 腔压力 <output aria-live="off"></output></h3>
+        <div class="live-replay-plot"><canvas aria-label="B 腔压力曲线"></canvas><i aria-hidden="true"></i></div>
+      </article>
+    </div>
+    <details class="compact-disclosure">
+      <summary>本次实际配置</summary>
+      <dl class="live-replay-config" id="liveReplayConfiguration"></dl>
+    </details>
+  </div>
+</section>
+</template>
 <script>
 const $=id=>document.getElementById(id);
 (function organizeTabs(){
@@ -533,7 +595,7 @@ const $=id=>document.getElementById(id);
  });
  resultBody.append(resultSummary,resultCharts);results.append(resultNav,resultBody);
 
- const history=document.createElement("section");history.id="historyTab";history.className="tab-panel";history.appendChild(cards[2]);
+ const history=document.createElement("section");history.id="historyTab";history.className="tab-panel";history.append($("liveReplayTemplate").content,cards[2]);
  const datasets=document.createElement("section");datasets.id="datasetTab";datasets.className="tab-panel";
  const datasetNav=document.createElement("div");datasetNav.className="dataset-subtabs";
  const datasetGenerate=document.createElement("section");datasetGenerate.className="dataset-subpanel active";datasetGenerate.dataset.datasetPanel="generate";
@@ -1012,7 +1074,7 @@ function paintLive(snapshot,state){
  $("liveStart").disabled=["running","paused","stopping"].includes(state.status);
  const archive=$("liveArchive");
  archive.hidden=!state.archive_ready;
- if(state.archive_ready)archive.href="/api/live/archives/"+state.archive_id;
+ if(state.archive_ready){archive.href="#liveReplay";archive.dataset.archiveId=state.archive_id;}
  if(state.archive_error)$("liveStatus").textContent+=" · 归档写入失败";
  if(state.status==="failed")$("liveStatus").textContent+=" · "+(state.error||"未知错误");
 }
@@ -1052,4 +1114,5 @@ $("liveStop").onclick=()=>liveControl("stop");
 setInterval(()=>{const panel=$("configStageLive");if(panel&&panel.classList.contains("active")&&$("configModal").classList.contains("open"))pollLive()},250);
 
 </script>
+<script src="/live-replay.js"></script>
 </body></html>

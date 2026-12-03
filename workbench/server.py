@@ -952,7 +952,10 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
         except OSError:
             self.send_error(404)
             return
-        content_type = "text/html; charset=utf-8" if resolved.suffix == ".html" else "application/octet-stream"
+        content_type = {
+            ".html": "text/html; charset=utf-8",
+            ".js": "text/javascript; charset=utf-8",
+        }.get(resolved.suffix, "application/octet-stream")
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
