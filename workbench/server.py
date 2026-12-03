@@ -763,10 +763,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": str(exc)}, 500)
             return
         if path == "/api/live/archives":
-            archives = [file.stem for file in sorted(
-                LIVE_ARCHIVES.glob("*.json"), key=lambda item: item.stat().st_mtime, reverse=True
-            )]
-            self.send_json({"archives": archives})
+            records = []
+            for file in LIVE_ARCHIVES.glob("*.json"):
+                try:
+                    sealed_at_ms = file.stat().st_mtime_ns // 1_000_000
+                except FileNotFoundError:
+                    continue
+                records.append({"archive_id": file.stem, "sealed_at_ms": sealed_at_ms})
+            records.sort(key=lambda record: record["sealed_at_ms"], reverse=True)
+            self.send_json({"archives": [record["archive_id"] for record in records], "records": records})
             return
         if path.startswith("/api/live/archives/"):
             archive_id = path.rsplit("/", 1)[-1]

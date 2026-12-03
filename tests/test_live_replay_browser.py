@@ -62,6 +62,11 @@ def main():
             page.get_by_role("button", name="实验记录", exact=True).click()
             replay = page.get_by_role("region", name="实时归档回放")
             picker = replay.get_by_label("实时归档")
+            expect(picker).to_have_value(stopped)
+            expect(picker.locator("option:checked")).to_contain_text(stopped[:8])
+            assert len(picker.locator("option:checked").inner_text().strip()) > 8
+            expect(replay.get_by_role("img", name="作动器位移与位置指令，单位毫米")).to_be_visible()
+            expect(replay.get_by_role("img", name="液压缸 A 腔与 B 腔压力，单位兆帕")).to_be_visible()
             for archive_id, label in ((completed, "已完成"), (stopped, "已停止")):
                 picker.select_option(archive_id)
                 expect(replay.locator("#liveReplayStatus")).to_contain_text(label)
@@ -71,18 +76,34 @@ def main():
                 expect(cursor).to_have_value("0")
                 cursor.press("End")
                 expect(cursor).to_have_value(str(len(archived["frames"]) - 1))
-                assert float(replay.locator('[data-channel="pressure_a"]').get_attribute("data-value")) == archived["frames"][-1]["pressure_a"]
-                assert float(replay.locator('[data-channel="position"]').get_attribute("data-value")) == archived["frames"][-1]["position"]
+                for channel in ("position", "command", "pressure_a", "pressure_b"):
+                    readout = replay.locator(f'[data-channel="{channel}"]')
+                    assert float(readout.get_attribute("data-value")) == archived["frames"][-1][channel]
+                expect(replay.locator('[data-channel="pressure_a"] output')).to_contain_text("MPa")
+                expect(replay.locator('[data-channel="command"] output')).to_contain_text("mm")
                 replay.get_by_role("button", name="上一帧").click()
                 expect(cursor).to_have_value(str(len(archived["frames"]) - 2))
-                replay.locator('[data-channel="position"] canvas').click(position={"x": 48, "y": 20})
+                replay.get_by_role("img", name="作动器位移与位置指令，单位毫米").click(position={"x": 2, "y": 20})
                 expect(cursor).to_have_value("0")
                 with page.expect_download() as download:
                     replay.get_by_role("link", name="下载 JSON").click()
                 assert json.loads(download.value.path().read_text(encoding="utf-8")) == archived
-            page.set_viewport_size({"width": 375, "height": 812})
+            page.set_viewport_size({"width": 320, "height": 812})
             expect(replay.get_by_role("slider")).to_be_visible()
             assert replay.evaluate("panel => panel.scrollWidth <= panel.clientWidth + 1")
+            cursor.press("End")
+            selected_frame = cursor.input_value()
+            replay.get_by_role("button", name="液压缸腔压").click()
+            expect(replay.get_by_role("img", name="液压缸 A 腔与 B 腔压力，单位兆帕")).to_be_visible()
+            expect(replay.get_by_role("img", name="作动器位移与位置指令，单位毫米")).to_be_hidden()
+            expect(cursor).to_have_value(selected_frame)
+            page.get_by_role("button", name="离线运行", exact=True).click()
+            expect(page.get_by_role("region", name="离线运行记录")).to_be_visible()
+            page.get_by_role("button", name="实时归档", exact=True).click()
+            expect(cursor).to_have_value(selected_frame)
+            assert page.get_by_role("button", name="诊断数据集").evaluate(
+                "button => button.getBoundingClientRect().right <= innerWidth"
+            )
             print("EHSS completed/stopped archive replay and JSON download: PASS")
     finally:
         server.terminate()
