@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).resolve().parent / "static"
 RUNS = ROOT / "results" / "workbench"
 DATASETS = RUNS / "datasets"
+LIVE_ARCHIVES = RUNS / "live"
 NATIVE_LOCK = threading.Lock()
 DATASET_LOCK = threading.Lock()
 DATASET_RUNNING = False
@@ -577,7 +578,13 @@ def live_worker(session: NativeLiveSession, stop_time: float, speed: float) -> N
     global LIVE_STATE
     target_time = 0.0
     last_wall = time.monotonic()
-    last_publish = -1.0
+    last_publish = 0.0
+    with LIVE_LOCK:
+        archive_id = LIVE_STATE["archive_id"]
+        configuration = dict(LIVE_STATE["configuration"])
+        frames = [LIVE_STATE["snapshot"]]
+    terminal_status = "stopped"
+    error = None
     try:
         while True:
             with LIVE_LOCK:
@@ -602,24 +609,38 @@ def live_worker(session: NativeLiveSession, stop_time: float, speed: float) -> N
                 LIVE_STATE["simulation_time"] = snapshot["time"]
                 LIVE_STATE["snapshot"] = snapshot
                 if snapshot["time"] - last_publish >= 0.04 or snapshot["time"] >= stop_time:
+                    frames.append(snapshot)
                     LIVE_STATE["history"].append(snapshot)
                     LIVE_STATE["history"] = LIVE_STATE["history"][-600:]
                     last_publish = snapshot["time"]
                 LIVE_STATE["steps_last_tick"] = steps
             if snapshot["time"] >= stop_time - 1e-9:
-                with LIVE_LOCK:
-                    LIVE_STATE["status"] = "completed"
+                terminal_status = "completed"
                 break
             time.sleep(0.01)
-        with LIVE_LOCK:
-            if LIVE_STATE.get("status") == "stopping":
-                LIVE_STATE["status"] = "stopped"
     except Exception as exc:
-        with LIVE_LOCK:
-            LIVE_STATE["status"] = "failed"
-            LIVE_STATE["error"] = str(exc)
+        terminal_status, error = "failed", str(exc)
     finally:
         session.close()
+        with LIVE_LOCK:
+            last = LIVE_STATE["snapshot"]
+            if last["time"] > frames[-1]["time"]:
+                frames.append(last)
+            archive = {
+                "schema_version": 1, "archive_id": archive_id, "status": terminal_status,
+                "configuration": configuration, "error": error, "frames": frames,
+            }
+            LIVE_STATE.update(status=terminal_status, error=error)
+            try:
+                LIVE_ARCHIVES.mkdir(parents=True, exist_ok=True)
+                path = LIVE_ARCHIVES / f"{archive_id}.json"
+                staging = path.with_suffix(".tmp")
+                staging.write_text(json.dumps(archive, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+                staging.replace(path)
+                LIVE_STATE["archive_ready"] = True
+            except (OSError, ValueError) as exc:
+                LIVE_STATE["archive_error"] = str(exc)
+
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -740,6 +761,29 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": "数据集任务不存在"}, 404)
             except (OSError, json.JSONDecodeError) as exc:
                 self.send_json({"error": str(exc)}, 500)
+            return
+        if path == "/api/live/archives":
+            archives = [file.stem for file in sorted(
+                LIVE_ARCHIVES.glob("*.json"), key=lambda item: item.stat().st_mtime, reverse=True
+            )]
+            self.send_json({"archives": archives})
+            return
+        if path.startswith("/api/live/archives/"):
+            archive_id = path.rsplit("/", 1)[-1]
+            if len(archive_id) != 32 or any(ch not in "0123456789abcdef" for ch in archive_id):
+                self.send_json({"error": "归档不存在"}, 404)
+                return
+            try:
+                body = (LIVE_ARCHIVES / f"{archive_id}.json").read_bytes()
+            except FileNotFoundError:
+                self.send_json({"error": "归档不存在"}, 404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{archive_id}.json"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
             return
         if path == "/api/live/state":
             with LIVE_LOCK:
@@ -977,6 +1021,8 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
                     "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "snapshot": initial, "simulation_time": 0.0, "history": [initial],
                     "error": None, "steps_last_tick": 0,
+                    "archive_id": uuid.uuid4().hex, "archive_ready": False,
+                    "configuration": {"profile": profile, "stop_time": stop, "speed": speed, **live_payload},
                 }
                 worker = threading.Thread(target=live_worker, args=(session, stop, speed), daemon=True)
                 LIVE_STATE["thread"] = worker

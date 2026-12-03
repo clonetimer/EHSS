@@ -249,6 +249,15 @@ def main() -> int:
         assert len(live_state["history"]) >= 2
         assert "position" in live_state["snapshot"]
         assert "pressure_a" in live_state["snapshot"]
+        archive_id = live_state["archive_id"]
+        assert live_state["archive_ready"]
+        assert archive_id in request("/api/live/archives")["archives"]
+        archive = request(f"/api/live/archives/{archive_id}")
+        assert archive["configuration"]["command_seed"] == 12345
+        assert archive["status"] == "completed"
+        assert archive["frames"][0]["time"] == 0
+        assert archive["frames"][-1] == live_state["snapshot"]
+        assert all(a["time"] < b["time"] for a, b in zip(archive["frames"], archive["frames"][1:]))
 
         request("/api/live/start", {
             "profile": "simscape", "stop_time": 2.0, "speed": 0.5,
@@ -268,6 +277,9 @@ def main() -> int:
                 break
             time.sleep(0.05)
         assert stopped is not None and stopped["status"] == "stopped", stopped
+        stopped_archive = request(f"/api/live/archives/{stopped['archive_id']}")
+        assert stopped_archive["status"] == "stopped"
+        assert stopped_archive["frames"][-1] == stopped["snapshot"]
         print("EHSS Workbench end-to-end smoke test: PASS")
         return 0
     finally:
