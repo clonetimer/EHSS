@@ -1,4 +1,5 @@
 #include "ehss/tl_network.hpp"
+#include "output_schedule.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -789,10 +790,9 @@ void ThermalLiquidSession::reset() {
 }
 
 dae::StepReport ThermalLiquidSession::step_adaptive(double maximum_advance) {
-    if (!(maximum_advance > 0.0)) throw std::invalid_argument("maximum_advance must be positive");
-    double h = std::min(suggested_step_, maximum_advance);
-    dae::StepReport report = solver_->step(time_, differential_, algebraic_, h);
-    if (report.accepted) suggested_step_ = report.suggested_step;
+    double h = suggested_step_;
+    dae::StepReport report = solver_->step(time_, differential_, algebraic_, h, maximum_advance);
+    if (report.accepted) suggested_step_ = h;
     return report;
 }
 
@@ -810,22 +810,22 @@ NetworkSimulationResult simulate_thermal_liquid(double stop_time, double output_
                                                 const dae::StepOptions& requested_options,
                                                 const NetworkParameters& parameters,
                                                 const std::vector<FaultEvent>& faults) {
-    if (!(stop_time > 0.0 && output_dt > 0.0 && initial_step > 0.0)) throw std::invalid_argument("TL simulation times must be positive");
-    dae::StepOptions options = requested_options;
-    options.maximum_step = std::min(options.maximum_step, output_dt);
-    ThermalLiquidSession session(parameters, options, initial_step, faults);
+    if (!(std::isfinite(initial_step) && initial_step > 0.0)) {
+        throw std::invalid_argument("TL initial step must be finite and positive");
+    }
+    const detail::OutputSchedule schedule(stop_time, output_dt);
+    ThermalLiquidSession session(parameters, requested_options, initial_step, faults);
     const ThermalLiquidNetwork& network = session.network();
     NetworkSimulationResult result{};
     result.minimum_step = std::numeric_limits<double>::infinity();
-    const std::size_t sample_count = static_cast<std::size_t>(std::llround(stop_time / output_dt)) + 1;
-    result.samples.reserve(sample_count);
+    result.samples.reserve(schedule.size());
     result.samples.push_back(NetworkSample{session.time(), to_array<kDifferentialCount>(session.differential_state()),
                                            to_array<kAlgebraicCount>(session.algebraic_state()),
                                            session.input(), session.diagnostics()});
 
-    for (std::size_t sample_index = 1; sample_index < sample_count; ++sample_index) {
-        const double target = std::min(stop_time, static_cast<double>(sample_index) * output_dt);
-        while (session.time() < target - 1e-14) {
+    for (std::size_t sample_index = 1; sample_index < schedule.size(); ++sample_index) {
+        const double target = schedule.time(sample_index);
+        while (session.time() < target) {
             const double old_time = session.time();
             dae::StepReport sr = session.step_adaptive(target - session.time());
             if (!sr.accepted) {

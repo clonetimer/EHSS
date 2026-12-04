@@ -59,6 +59,8 @@ public:
 
     NewtonReport initialize(double time, const Vector& differential, Vector& algebraic) const;
     StepReport step(double& time, Vector& differential, Vector& algebraic, double& step_size) const;
+    StepReport step(double& time, Vector& differential, Vector& algebraic, double& step_size,
+                    double maximum_advance) const;
     StepReport fixed_step(double& time, Vector& differential, Vector& algebraic, double step_size) const;
 
 private:

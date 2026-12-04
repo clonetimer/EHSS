@@ -2,6 +2,7 @@
 
 #include "ehss/integrator.hpp"
 #include "ehss/signals.hpp"
+#include "output_schedule.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -109,30 +110,26 @@ NonlinearSimulationResult simulate_nonlinear(
     result.configuration = to_string(configuration);
     result.internal_dt = internal_dt;
     result.output_dt = output_dt;
-    const std::size_t sample_count = static_cast<std::size_t>(std::llround(stop_time / output_dt)) + 1;
-    result.samples.reserve(sample_count);
+    const detail::OutputSchedule schedule(stop_time, output_dt);
+    result.samples.reserve(schedule.size());
 
     CombinedState state = nonlinear_initial_state(p);
     double t = 0.0;
     result.samples.push_back(make_nonlinear_sample(t, state, p));
 
-    for (std::size_t sample_index = 1; sample_index < sample_count; ++sample_index) {
-        const double target = std::min(stop_time, static_cast<double>(sample_index) * output_dt);
-        while (t < target - 1e-14) {
+    for (std::size_t sample_index = 1; sample_index < schedule.size(); ++sample_index) {
+        const double target = schedule.time(sample_index);
+        while (t < target) {
             const double boundary = next_breakpoint(t, p, target);
-            const double h = std::min(internal_dt, boundary - t);
-            if (h <= 1e-15) {
-                t = boundary;
-                continue;
-            }
-            state = nonlinear_rk4_step_scenario(state, t, h, p);
-            t += h;
+            const double next = std::min(t + internal_dt, boundary);
+            if (!(next > t)) throw std::runtime_error("RK4 step cannot advance simulation time");
+            state = nonlinear_rk4_step_scenario(state, t, next - t, p);
+            t = next;
             if (!all_finite(state, state.size())) {
                 result.finite = false;
                 throw std::runtime_error("nonlinear simulation produced NaN or Inf at t=" + std::to_string(t));
             }
         }
-        t = target;
         result.samples.push_back(make_nonlinear_sample(t, state, p));
     }
     return result;
@@ -149,35 +146,31 @@ LinearSimulationResult simulate_linear(
     const LinearParameters p = default_linear_parameters();
     const LinearStateSpace model = linear_state_space(requested, p);
     const double final_time = stop_time > 0.0 ? stop_time : model.stop_time;
-    const std::size_t sample_count = static_cast<std::size_t>(std::llround(final_time / output_dt)) + 1;
+    const detail::OutputSchedule schedule(final_time, output_dt);
 
     LinearSimulationResult result{};
     result.model = model.name;
     result.state_count = model.state_count;
     result.internal_dt = internal_dt;
     result.output_dt = output_dt;
-    result.samples.reserve(sample_count);
+    result.samples.reserve(schedule.size());
 
     std::array<double, kMaxLinearStates> state{};
     double t = 0.0;
-    for (std::size_t sample_index = 0; sample_index < sample_count; ++sample_index) {
-        const double target = std::min(final_time, static_cast<double>(sample_index) * output_dt);
-        while (t < target - 1e-14) {
+    for (std::size_t sample_index = 0; sample_index < schedule.size(); ++sample_index) {
+        const double target = schedule.time(sample_index);
+        while (t < target) {
             double boundary = target;
             if (p.test.step_time > t + 1e-14 && p.test.step_time < boundary) boundary = p.test.step_time;
-            const double h = std::min(internal_dt, boundary - t);
-            if (h <= 1e-15) {
-                t = boundary;
-                continue;
-            }
-            state = linear_rk4_step(state, t, h, requested, model, p);
-            t += h;
+            const double next = std::min(t + internal_dt, boundary);
+            if (!(next > t)) throw std::runtime_error("RK4 step cannot advance simulation time");
+            state = linear_rk4_step(state, t, next - t, requested, model, p);
+            t = next;
             if (!all_finite(state, model.state_count)) {
                 result.finite = false;
                 throw std::runtime_error("linear simulation produced NaN or Inf at t=" + std::to_string(t));
             }
         }
-        t = target;
         const auto input = linear_default_input(t, requested, p);
         const double output = state[model.state_count - 1];
         const double feedback_gain = model.output_is_angle ? p.control.kd_theta : p.control.kd_x;

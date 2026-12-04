@@ -31,6 +31,8 @@ struct TLTests {
         test_dae_scalar();
         test_network_residual();
         test_network_short_simulation();
+        test_session_advance_cap();
+        test_network_output_schedule();
         test_network_command_event();
         test_fault_profiles();
         test_faulted_network();
@@ -254,6 +256,32 @@ struct TLTests {
         require(last.differential[ehss::tl::ChamberPressureB] > 0.0, "TL pressure B positive");
         require(std::abs(last.diagnostics.valve_constitutive_residual_m3_s) < 1e-9, "TL valve constitutive residual bounded");
     }
+    static void test_session_advance_cap() {
+        ehss::dae::StepOptions options{};
+        options.minimum_step = 1e-8;
+        ehss::tl::ThermalLiquidSession session({}, options);
+        constexpr double advance = 5e-9;
+        const auto step = session.step_adaptive(advance);
+        require(step.accepted && session.time() == advance,
+                "TL adaptive advance obeys a deadline shorter than the nominal minimum step");
+    }
+
+    static void test_network_output_schedule() {
+        for (const double stop : {0.003, 0.100000005, 0.103}) {
+            const auto result = ehss::tl::simulate_thermal_liquid(stop, 0.01);
+            const auto& samples = result.samples;
+            const auto full_intervals = static_cast<std::size_t>(stop / 0.01);
+            require(result.finite && samples.size() == full_intervals + 2,
+                    "TL records all intervals and the terminal sample");
+            for (std::size_t i = 0; i <= full_intervals; ++i) {
+                require(samples[i].time == static_cast<double>(i) * 0.01,
+                        "TL preserves the regular output grid");
+            }
+            require(samples.back().time == stop && samples[samples.size() - 2].time < stop,
+                    "TL interval ends at the exact requested time without duplicating it");
+        }
+    }
+
     static void test_network_command_event() {
         ehss::dae::StepOptions options{};
         options.maximum_step = 1e-4;
