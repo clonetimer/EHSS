@@ -108,6 +108,26 @@ int main() {
                   std::string("nonlinear full finite ") + ehss::to_string(config));
         }
 
+        const auto check_output_schedule = [](const auto& result, double stop, const std::string& model) {
+            const auto& samples = result.samples;
+            const std::size_t full_intervals = static_cast<std::size_t>(stop / 0.01);
+            check(result.finite && samples.size() == full_intervals + 2,
+                  model + " records all intervals and the terminal sample");
+            for (std::size_t i = 0; i <= full_intervals && i < samples.size(); ++i) {
+                check(samples[i].time == static_cast<double>(i) * 0.01,
+                      model + " keeps the regular output grid");
+            }
+            check(!samples.empty() && samples.back().time == stop,
+                  model + " reaches the requested endpoint");
+        };
+        for (const double stop : {0.103, 0.003}) {
+            check_output_schedule(ehss::simulate_linear(ehss::LinearModel::ValveCylinderAsymmetric,
+                                                         stop, 1e-4, 0.01),
+                                  stop, "linear RK4");
+            check_output_schedule(ehss::simulate_nonlinear(ehss::NonlinearConfiguration::CylinderAll,
+                                                            stop, 2e-5, 0.01), stop, "nonlinear RK4");
+        }
+
         double c_state[4] = {0.0, 0.0, 6.1e6, 6.1e6};
         double c_input[4] = {0.0, 12.1e6, 40.0, 0.0};
         double c_derivative[4]{};

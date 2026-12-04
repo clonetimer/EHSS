@@ -158,6 +158,10 @@ BackwardEulerSolver::BackwardEulerSolver(std::size_t differential_count, std::si
     : nd_(differential_count), na_(algebraic_count), rhs_(std::move(rhs)),
       algebraic_(std::move(algebraic)), options_(options), differential_scales_(std::move(differential_scales)) {
     if (!rhs_ || !algebraic_ || nd_ == 0) throw std::invalid_argument("invalid DAE solver definition");
+    if (!(options_.minimum_step > 0.0 && options_.maximum_step >= options_.minimum_step &&
+          std::isfinite(options_.maximum_step))) {
+        throw std::invalid_argument("DAE step bounds must be finite, positive and ordered");
+    }
     if (differential_scales_.empty()) differential_scales_.assign(nd_, 1.0);
     if (differential_scales_.size() != nd_) throw std::invalid_argument("DAE differential scale size mismatch");
     for (double& scale : differential_scales_) scale = std::max(std::abs(scale), 1e-30);
@@ -213,31 +217,58 @@ StepReport BackwardEulerSolver::fixed_step(double& time, Vector& differential, V
 }
 
 StepReport BackwardEulerSolver::step(double& time, Vector& differential, Vector& algebraic, double& step_size) const {
+    return step(time, differential, algebraic, step_size, options_.maximum_step);
+}
+
+StepReport BackwardEulerSolver::step(double& time, Vector& differential, Vector& algebraic,
+                                     double& step_size, double maximum_advance) const {
+    if (!(maximum_advance > 0.0)) throw std::invalid_argument("maximum_advance must be positive");
+    const double maximum = std::min(maximum_advance, options_.maximum_step);
+    const double minimum = std::min(options_.minimum_step, maximum);
     StepReport report{};
-    double h = std::clamp(step_size, options_.minimum_step, options_.maximum_step);
+    double h = std::clamp(step_size, minimum, maximum);
     for (std::size_t rejection = 0; rejection <= options_.maximum_rejections; ++rejection) {
-        report.attempted_step = h;
+        double end = time + h;
+        if (end - time > maximum) end = std::nextafter(end, time);
+        report.attempted_step = end - time;
+        if (!(end > time) || !std::isfinite(end)) {
+            report.message = "adaptive step cannot advance simulation time";
+            return report;
+        }
         Vector full = differential, full_z = algebraic;
-        NewtonReport full_nr = implicit_euler(time, differential, time + h, full, full_z);
-        if (!full_nr.converged) {
-            h *= 0.5;
-            if (h < options_.minimum_step) { report.newton = full_nr; report.message = "Newton failed at minimum step"; return report; }
+        NewtonReport full_nr = implicit_euler(time, differential, end, full, full_z);
+        Vector half = differential, half_z = algebraic;
+        const double midpoint = time + 0.5 * report.attempted_step;
+        report.newton = full_nr;
+        if (full_nr.converged && midpoint > time && midpoint < end) {
+            const NewtonReport first_half = implicit_euler(time, differential, midpoint, half, half_z);
+            report.newton = first_half;
+            if (first_half.converged) {
+                const Vector midpoint_state = half;
+                report.newton = implicit_euler(midpoint, midpoint_state, end, half, half_z);
+                report.newton.iterations += first_half.iterations;
+            }
+            report.newton.iterations += full_nr.iterations;
+        } else if (full_nr.converged) {
+            // Adjacent floating-point times have no interior subdivision.
+            half = full;
+            half_z = full_z;
+        }
+        if (!report.newton.converged) {
+            if (h <= minimum) {
+                report.message = "Newton failed at minimum step";
+                return report;
+            }
+            h = std::max(minimum, h * 0.5);
             continue;
         }
-        Vector half = differential, half_z = algebraic;
-        NewtonReport half1 = implicit_euler(time, differential, time + 0.5 * h, half, half_z);
-        if (!half1.converged) { h *= 0.5; continue; }
-        Vector half2 = half, half2_z = half_z;
-        NewtonReport half2_nr = implicit_euler(time + 0.5 * h, half, time + h, half2, half2_z);
-        if (!half2_nr.converged) { h *= 0.5; continue; }
-        const double error = weighted_error(half2, full, differential, options_.absolute_tolerance, options_.relative_tolerance);
+        const double error = weighted_error(half, full, differential, options_.absolute_tolerance,
+                                            options_.relative_tolerance);
         report.error_norm = error;
-        report.newton = half2_nr;
-        report.newton.iterations += full_nr.iterations + half1.iterations;
-        if (error <= 1.0 || h <= options_.minimum_step * 1.0001) {
-            differential = std::move(half2);
-            algebraic = std::move(half2_z);
-            time += h;
+        if (error <= 1.0 || h <= minimum * 1.0001) {
+            differential = std::move(half);
+            algebraic = std::move(half_z);
+            time = end;
             const double factor = error > 1e-12 ? options_.safety * std::pow(1.0 / error, 0.5) : 2.0;
             step_size = std::clamp(h * std::clamp(factor, 0.5, 2.0), options_.minimum_step, options_.maximum_step);
             report.suggested_step = step_size;
@@ -246,7 +277,7 @@ StepReport BackwardEulerSolver::step(double& time, Vector& differential, Vector&
             return report;
         }
         const double factor = options_.safety * std::pow(1.0 / error, 0.5);
-        h = std::max(options_.minimum_step, h * std::clamp(factor, 0.2, 0.8));
+        h = std::max(minimum, h * std::clamp(factor, 0.2, 0.8));
     }
     report.message = "maximum adaptive-step rejections exceeded";
     report.suggested_step = std::max(h * 0.5, options_.minimum_step);
