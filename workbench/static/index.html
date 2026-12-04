@@ -267,6 +267,79 @@ details.config-fold .field{margin:5px 0}
 .live-embed .live-actions button{padding:7px 12px;font-size:11px}
 .live-embed .live-actions select{padding:5px 8px;font-size:11px}
 @media(max-width:900px){.param-groups,.param-group .param-grid{grid-template-columns:1fr}.live-embed .live-metrics{grid-template-columns:1fr 1fr}}
+
+.history-views,.live-replay-view-switch{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.history-views button[aria-pressed=true],.live-replay-view-switch button[aria-pressed=true]{background:#244952;border-color:#63b4b0;color:#e0f8f3}
+.history-views button,.live-replay-view-switch button{border:1px solid #3a5064}
+#offlineHistory #history{overflow-x:auto}
+#offlineHistory>div:first-child{flex-wrap:wrap;gap:8px}
+#historyTab>#liveReplay{max-height:none;overflow:visible}
+#liveReplay{--replay-divider:#35485b;--replay-text:#e8eff8;--replay-muted:#a7b9cb;--replay-plot:#111d2a}
+.live-replay-header,.live-replay-archive-actions,.live-replay-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.live-replay-header{justify-content:space-between}
+.live-replay-header h2{margin:0;font-size:17px}
+.live-replay-source{display:flex;gap:8px 12px;margin-top:13px;align-items:flex-end;flex-wrap:wrap}
+.live-replay-source>label{display:grid;gap:5px;min-width:0;color:var(--replay-muted);font-size:12px}
+#liveReplayPicker{width:min(46ch,100%);min-width:0;background:#132233;color:var(--replay-text);color-scheme:dark;border:1px solid var(--replay-divider);border-radius:6px;padding:7px 8px;font-size:13px}
+#liveReplayPicker:focus-visible,.live-replay-scrub input:focus-visible,#liveReplayDownload:focus-visible{outline:2px solid #77d9cf;outline-offset:3px}
+#liveReplayDownload{padding:8px 10px;text-decoration:none;border:1px solid var(--replay-divider);border-radius:6px}
+#liveReplayDownload:hover{background:#324459}
+#liveReplayDownload[hidden]{display:none}
+#liveReplayStatus{color:var(--replay-muted);font-size:12px;margin:9px 0 13px}
+.live-replay-transport{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:10px 0 12px;border-top:1px solid var(--replay-divider)}
+.live-replay-reading{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+#liveReplayTime{color:var(--replay-text);font-size:21px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+#liveReplayFrame{color:var(--replay-muted);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#liveReplayPlay{background:#27776e;color:#f4fffb}
+.live-replay-controls button:disabled{opacity:.48;cursor:default}
+.live-replay-scrub{grid-column:1/-1;display:flex;gap:9px;align-items:center;color:var(--replay-muted);font-size:12px}
+.live-replay-scrub input{flex:1;min-width:0;min-height:30px;accent-color:#70d1c0;cursor:pointer}
+.live-replay-view-switch{display:none}
+.live-replay-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.live-replay-chart{background:var(--replay-plot);border:1px solid var(--replay-divider);border-radius:8px;min-width:0;padding:12px}
+.live-replay-chart h3{color:var(--replay-text);font-size:14px;margin:0 0 8px}
+.live-replay-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-bottom:5px}
+.live-replay-legend>div{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap;min-width:0}
+.live-replay-legend span{font-size:11px;color:var(--replay-muted);white-space:nowrap}
+.live-replay-legend span::before{content:"";width:14px;border-top:2px solid var(--series-color);margin-right:5px;display:inline-block;vertical-align:middle}
+.live-replay-legend [data-dash] span::before{border-top-style:dashed}
+.live-replay-legend output{color:var(--replay-text);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.live-replay-plot{position:relative}
+.live-replay-plot canvas{display:block;width:100%;height:clamp(185px,31vh,280px);cursor:crosshair}
+.live-replay-plot i,.live-replay-plot b{position:absolute;pointer-events:none;display:none}
+.live-replay-plot i{width:1px;top:13px;bottom:25px;background:#dce5ed96}
+.live-replay-plot b{width:8px;height:8px;border-radius:50%;border:2px solid var(--replay-plot);background:var(--series-color);transform:translate(-50%,-50%)}
+.live-replay-config{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;max-width:36rem;color:var(--replay-muted);font-size:12px}
+.live-replay-config dd{margin:0;overflow-wrap:anywhere;color:var(--replay-text)}
+#liveReplay .compact-disclosure>summary{min-height:34px}
+@media(max-width:700px){
+ #liveReplay{padding:12px}
+ .live-replay-view-switch{display:flex;margin-bottom:8px}
+ .live-replay-view-switch button{flex:1;min-width:0}
+ .live-replay-charts{grid-template-columns:minmax(0,1fr)}
+ .live-replay-chart[data-active=false]{display:none}
+ .live-replay-plot canvas{height:clamp(170px,28vh,230px)}
+}
+@media(max-width:480px){
+ .tabbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:5px 12px;overflow:visible}
+ .tab-button{padding:8px 2px;font-size:14px}
+ #deviceTab.active{overflow-y:auto}
+ #deviceTab .device-panel{flex:0 0 auto}
+ #deviceTab .device-canvas{flex:none;padding:8px}
+ #deviceTab .device-stage-head{flex-wrap:wrap;gap:6px;padding:8px}
+ #deviceTab .device-top-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ #deviceTab .device-top-actions button{padding:8px 2px}
+ #deviceTab .subsystem-navigation{position:static}
+ .live-replay-header,.live-replay-archive-actions{gap:5px}
+ .live-replay-source>label{flex:1}
+ #liveReplayPicker{width:100%}
+ .live-replay-transport{gap:7px;grid-template-columns:minmax(0,1fr)}
+ .live-replay-controls{gap:6px}
+ .live-replay-controls button{flex:1;min-height:34px}
+ .live-replay-chart{padding:9px}
+ .live-replay-plot canvas{height:clamp(160px,23vh,204px)}
+}
+@media(prefers-reduced-motion:reduce){#deviceAssembly,.device-svg .moving{transition:none}}
 </style>
 </head>
 <body>
@@ -281,7 +354,7 @@ details.config-fold .field{margin:5px 0}
 <div class="device-top-actions">
 <button type="button" id="deviceModelConfig">模型配置</button>
 <button type="button" class="action-primary" id="deviceCreateRun">创建仿真</button>
-<button type="button" id="deviceOpenReplay">▷　打开实验记录</button>
+<button type="button" id="deviceOpenReplay">打开实验记录</button>
 </div>
 <div class="device-panel" id="devicePanel">
 <div class="device-stage">
@@ -427,7 +500,7 @@ details.config-fold .field{margin:5px 0}
 <div class="metric"><span>采样点</span><strong id="samples">—</strong></div><div class="metric"><span>接受积分步</span><strong id="accepted">—</strong></div><div class="metric"><span>拒绝积分步</span><strong id="rejected">—</strong></div><div class="metric"><span>计算耗时</span><strong id="elapsed">—</strong></div>
 </div></div>
 <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h2 style="margin:0">物理量时序</h2><span class="muted" id="chartHint" style="font-size:11px">等待真实仿真结果</span></div><div class="chart-grid compact" id="charts"><div class="empty">运行仿真后，在此查看 EHSS C++ 内核输出的曲线。</div></div></div>
-<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="margin:0">历史运行</h2><div><button class="secondary" id="compareRuns">对比所选</button> <button class="secondary" id="refresh">刷新</button></div></div><div id="history" class="empty">正在读取运行记录…</div><div id="compareResults" style="margin-top:14px"></div></div>
+<section class="panel" id="offlineHistory" aria-labelledby="offlineHistoryTitle" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 id="offlineHistoryTitle" style="margin:0">离线运行记录</h2><div><button class="secondary" id="compareRuns">对比所选</button> <button class="secondary" id="refresh">刷新</button></div></div><div id="history" class="empty">正在读取运行记录…</div><div id="compareResults" style="margin-top:14px"></div></section>
 <div class="panel">
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h2 style="margin:0">诊断数据集</h2><button class="secondary" id="refreshDatasets">刷新</button></div>
 <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
@@ -470,7 +543,7 @@ details.config-fold .field{margin:5px 0}
 <div class="live-workspace">
 <div class="panel live-control-panel">
 <div class="live-heading"><div><h2 style="margin:0 0 5px">实时仿真控制</h2><div class="live-status" id="liveStatus">等待启动原生 C++ DAE 实时仿真</div></div>
-<div class="live-actions"><label class="muted" for="liveSpeed" style="font-size:12px">仿真速度</label><select id="liveSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select><button class="primary" id="liveStart" type="button">启动</button><button class="secondary" id="livePause" type="button" disabled>暂停</button><button class="secondary" id="liveResume" type="button" disabled>继续</button><button class="secondary" id="liveStop" type="button" disabled>停止</button><a id="liveArchive" hidden>下载实时归档</a></div></div>
+<div class="live-actions"><label class="muted" for="liveSpeed" style="font-size:12px">仿真速度</label><select id="liveSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select><button class="primary" id="liveStart" type="button">启动</button><button class="secondary" id="livePause" type="button" disabled>暂停</button><button class="secondary" id="liveResume" type="button" disabled>继续</button><button class="secondary" id="liveStop" type="button" disabled>停止</button><a id="liveArchive" hidden>打开归档回放</a></div></div>
 <details class="compact-disclosure"><summary>实时仿真说明与边界</summary><p class="hint" style="display:block">使用原生 EHSS C++ ThermalLiquidSession 按墙钟节奏推进 DAE。设备动画在「设备总览」页查看。本模式为软实时交互，不提供硬实时、HIL 或真实设备控制保证。</p></details>
 </div>
 <div class="live-metrics">
@@ -511,6 +584,68 @@ details.config-fold .field{margin:5px 0}
 <div class="config-modal__foot"><span class="msg" id="modelModalMsg"></span><button type="button" id="modelModalReset">恢复档案默认值</button><button type="button" class="action-primary" id="modelModalDone">完成</button></div>
 </div>
 </div>
+
+<template id="liveReplayTemplate">
+<nav class="history-views" aria-label="记录类型">
+  <button type="button" class="secondary" aria-controls="liveReplay" aria-pressed="true">实时归档</button>
+  <button type="button" class="secondary" aria-controls="offlineHistory" aria-pressed="false">离线运行</button>
+</nav>
+<section class="panel" id="liveReplay" aria-labelledby="liveReplayTitle">
+  <div class="live-replay-header">
+    <h2 id="liveReplayTitle">实时归档回放</h2>
+    <div class="live-replay-archive-actions">
+      <button type="button" class="secondary" id="liveReplayRefresh" aria-label="刷新归档">刷新</button>
+      <a class="secondary" id="liveReplayDownload" download hidden>下载 JSON</a>
+    </div>
+  </div>
+  <div class="live-replay-source">
+    <label for="liveReplayPicker">实时归档
+      <select id="liveReplayPicker" disabled><option value="">选择归档</option></select>
+    </label>
+  </div>
+  <p class="muted" id="liveReplayStatus" role="status"></p>
+  <div id="liveReplayPlayer" hidden>
+    <div class="live-replay-transport">
+      <div class="live-replay-reading">
+        <output id="liveReplayTime" aria-label="仿真时间" aria-live="off"></output>
+        <span id="liveReplayFrame"></span>
+      </div>
+      <div class="live-replay-controls">
+        <button type="button" class="secondary" id="liveReplayPrevious">上一帧</button>
+        <button type="button" class="secondary" id="liveReplayPlay">播放</button>
+        <button type="button" class="secondary" id="liveReplayNext">下一帧</button>
+      </div>
+      <label class="live-replay-scrub" for="liveReplayCursor">时间游标 <input type="range" id="liveReplayCursor" min="0" step="1"></label>
+    </div>
+    <div class="live-replay-view-switch" role="group" aria-label="回放曲线">
+      <button type="button" class="secondary" aria-controls="liveReplayMotion" aria-pressed="true">作动器响应</button>
+      <button type="button" class="secondary" aria-controls="liveReplayPressure" aria-pressed="false">液压缸腔压</button>
+    </div>
+    <div class="live-replay-charts">
+      <article class="live-replay-chart" id="liveReplayMotion" data-active="true" data-unit="mm" data-scale="1000">
+        <h3>作动器响应</h3>
+        <div class="live-replay-legend">
+          <div data-channel="position" style="--series-color:#64d3bf"><span>实际位移</span><output aria-live="off"></output></div>
+          <div data-channel="command" style="--series-color:#e9b36e" data-dash><span>位置指令</span><output aria-live="off"></output></div>
+        </div>
+        <div class="live-replay-plot"><canvas role="img" aria-label="作动器位移与位置指令，单位毫米"></canvas><i aria-hidden="true"></i></div>
+      </article>
+      <article class="live-replay-chart" id="liveReplayPressure" data-active="false" data-unit="MPa" data-scale="0.000001">
+        <h3>液压缸腔压</h3>
+        <div class="live-replay-legend">
+          <div data-channel="pressure_a" style="--series-color:#85baf0"><span>A 腔压力</span><output aria-live="off"></output></div>
+          <div data-channel="pressure_b" style="--series-color:#c0a8ee" data-dash><span>B 腔压力</span><output aria-live="off"></output></div>
+        </div>
+        <div class="live-replay-plot"><canvas role="img" aria-label="液压缸 A 腔与 B 腔压力，单位兆帕"></canvas><i aria-hidden="true"></i></div>
+      </article>
+    </div>
+    <details class="compact-disclosure">
+      <summary>本次实际配置</summary>
+      <dl class="live-replay-config" id="liveReplayConfiguration"></dl>
+    </details>
+  </div>
+</section>
+</template>
 <script>
 const $=id=>document.getElementById(id);
 (function organizeTabs(){
@@ -533,7 +668,7 @@ const $=id=>document.getElementById(id);
  });
  resultBody.append(resultSummary,resultCharts);results.append(resultNav,resultBody);
 
- const history=document.createElement("section");history.id="historyTab";history.className="tab-panel";history.appendChild(cards[2]);
+ const history=document.createElement("section");history.id="historyTab";history.className="tab-panel";history.append($("liveReplayTemplate").content,cards[2]);
  const datasets=document.createElement("section");datasets.id="datasetTab";datasets.className="tab-panel";
  const datasetNav=document.createElement("div");datasetNav.className="dataset-subtabs";
  const datasetGenerate=document.createElement("section");datasetGenerate.className="dataset-subpanel active";datasetGenerate.dataset.datasetPanel="generate";
@@ -1012,7 +1147,7 @@ function paintLive(snapshot,state){
  $("liveStart").disabled=["running","paused","stopping"].includes(state.status);
  const archive=$("liveArchive");
  archive.hidden=!state.archive_ready;
- if(state.archive_ready)archive.href="/api/live/archives/"+state.archive_id;
+ if(state.archive_ready){archive.href="#liveReplay";archive.dataset.archiveId=state.archive_id;}
  if(state.archive_error)$("liveStatus").textContent+=" · 归档写入失败";
  if(state.status==="failed")$("liveStatus").textContent+=" · "+(state.error||"未知错误");
 }
@@ -1052,4 +1187,5 @@ $("liveStop").onclick=()=>liveControl("stop");
 setInterval(()=>{const panel=$("configStageLive");if(panel&&panel.classList.contains("active")&&$("configModal").classList.contains("open"))pollLive()},250);
 
 </script>
+<script src="/live-replay.js"></script>
 </body></html>

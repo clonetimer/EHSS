@@ -763,10 +763,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": str(exc)}, 500)
             return
         if path == "/api/live/archives":
-            archives = [file.stem for file in sorted(
-                LIVE_ARCHIVES.glob("*.json"), key=lambda item: item.stat().st_mtime, reverse=True
-            )]
-            self.send_json({"archives": archives})
+            records = []
+            for file in LIVE_ARCHIVES.glob("*.json"):
+                try:
+                    sealed_at_ms = file.stat().st_mtime_ns // 1_000_000
+                except FileNotFoundError:
+                    continue
+                records.append({"archive_id": file.stem, "sealed_at_ms": sealed_at_ms})
+            records.sort(key=lambda record: record["sealed_at_ms"], reverse=True)
+            self.send_json({"archives": [record["archive_id"] for record in records], "records": records})
             return
         if path.startswith("/api/live/archives/"):
             archive_id = path.rsplit("/", 1)[-1]
@@ -952,7 +957,10 @@ th{background:#f4f6f8;font-weight:600}.note{background:#f5f7fa;padding:12px;bord
         except OSError:
             self.send_error(404)
             return
-        content_type = "text/html; charset=utf-8" if resolved.suffix == ".html" else "application/octet-stream"
+        content_type = {
+            ".html": "text/html; charset=utf-8",
+            ".js": "text/javascript; charset=utf-8",
+        }.get(resolved.suffix, "application/octet-stream")
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
